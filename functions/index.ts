@@ -13,8 +13,7 @@ import * as ROUTES from './constants/routes'
 
 const app = new Hono<HonoContext>()
 
-app.use('*', cors())
-app.use(`${ROUTES.GENERATION}/*`, authMiddleware)
+app.use(`${ROUTES.GENERATION}/*`, cors(), authMiddleware)
 
 app.route(ROUTES.GENERATION, codeGenRoutes())
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import {
   createApiKey,
   listApiKeys,
@@ -8,10 +8,13 @@ import {
 } from '@/data/actions/api-key-actions'
 import type { ClientApiKey } from '@/data/models/IApiKey'
 import { useTranslations } from '@/i18n/provider'
-import type { MessageKey } from '@/i18n/messages'
 import { ClipboardCopy } from '@/components/icons/clipboard-copy'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  getMcpClientCommands,
+  type McpClientCommand,
+} from '@/utils/mcp-clients'
 
 export function ApiKeyManager({
   initialKeys,
@@ -48,12 +51,9 @@ export function ApiKeyManager({
       setSecret({ id: result.data.metadata.id, value: result.data.key })
       setCopied(false)
       setName('')
-      const listed = await listApiKeys()
-      if (listed.ok) setKeys(listed.data)
-      else
-        setKeys((current) =>
-          current ? [result.data.metadata, ...current] : null,
-        )
+      setKeys((current) =>
+        current ? [result.data.metadata, ...current] : [result.data.metadata],
+      )
     } catch {
       setError(t('apiKeyError'))
     } finally {
@@ -110,6 +110,16 @@ export function ApiKeyManager({
       setError(t('apiKeyCopyError'))
     }
   }
+
+  const sortedKeys = useMemo(
+    () =>
+      keys
+        ? [...keys].sort(
+            (a, b) => Number(!!a.revokedAt) - Number(!!b.revokedAt),
+          )
+        : null,
+    [keys],
+  )
 
   return (
     <details
@@ -185,16 +195,14 @@ export function ApiKeyManager({
           {t('apiKeyRefresh')}
         </Button>
       </div>
-      {keys === null ? (
+      {sortedKeys === null ? (
         <p role="alert">{t('apiKeyLoadError')}</p>
-      ) : keys.length === 0 ? (
+      ) : sortedKeys.length === 0 ? (
         <p>{t('apiKeyEmpty')}</p>
       ) : (
         <ul className="flex flex-col gap-4">
           {/* Active keys first; revoked ones sink to the bottom, dimmed. Stable sort keeps each group's order. */}
-          {[...keys]
-            .sort((a, b) => Number(!!a.revokedAt) - Number(!!b.revokedAt))
-            .map((key) => (
+          {sortedKeys.map((key) => (
               <li
                 key={key.id}
                 className={`flex flex-col justify-between gap-4 border-t-2 border-black pt-4 sm:flex-row sm:items-center ${key.revokedAt ? 'opacity-50' : ''}`}
@@ -238,39 +246,12 @@ export function ApiKeyManager({
   )
 }
 
-type ClientCommand = {
-  title: string
-  command: string
-  hint?: MessageKey
-}
-
-function getClientCommands(apiKey: string): ClientCommand[] {
-  const url = `${window.location.origin}/api/mcp`
-  return [
-    {
-      title: 'Claude Code',
-      command: `claude mcp add --transport http qeeper ${url} --header "Authorization: Bearer ${apiKey}"`,
-    },
-    {
-      title: 'Codex',
-      command: `export QEEPER_API_KEY="${apiKey}"\ncodex mcp add qeeper --url ${url} --bearer-token-env-var QEEPER_API_KEY`,
-      hint: 'apiKeyCodexHint',
-    },
-    {
-      // Hermes only takes the key interactively and stores it in ~/.hermes/.env.
-      title: 'Hermes',
-      command: `hermes mcp add qeeper --url ${url} --auth header`,
-      hint: 'apiKeyHermesHint',
-    },
-  ]
-}
-
 function ClientCommands({ apiKey }: { apiKey: string }) {
   const t = useTranslations()
   const [copied, setCopied] = useState<string | null>(null)
   const [error, setError] = useState(false)
 
-  async function handleCopy({ title, command }: ClientCommand) {
+  async function handleCopy({ title, command }: McpClientCommand) {
     try {
       await navigator.clipboard.writeText(command)
       setCopied(title)
@@ -280,11 +261,16 @@ function ClientCommands({ apiKey }: { apiKey: string }) {
     }
   }
 
+  const commands = useMemo(
+    () => getMcpClientCommands(window.location.origin, apiKey),
+    [apiKey],
+  )
+
   return (
     <div className="mt-6 border-t-2 border-black pt-4">
       <p className="mb-3 font-black uppercase">{t('apiKeyConnect')}</p>
       <ol className="flex flex-col gap-4">
-        {getClientCommands(apiKey).map((item, i) => (
+        {commands.map((item, i) => (
           <li key={item.title}>
             <p className="mb-1 text-xs font-black uppercase tracking-wide">
               {i + 1}. {item.title}

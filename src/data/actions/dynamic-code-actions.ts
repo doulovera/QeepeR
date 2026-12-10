@@ -1,5 +1,6 @@
 'use server'
 
+import type { ClientIQRS } from '@/data/models/IQRs'
 import { getUserMe } from '@/data/services/get-user-me-service'
 import {
   createDynamicQRForUser,
@@ -12,7 +13,7 @@ import {
   type QuotaResult,
   updateDynamicQRUrlForUser,
 } from '@/data/services/dynamic-qr-core'
-import { generateQr } from '@/utils/generate-qr'
+import { generateQrSync } from '@/utils/generate-qr'
 import { getWorkerUrl } from '@/utils/get-worker-url'
 import { transformTimestamp } from '@/utils/transform-timestamp'
 
@@ -53,6 +54,25 @@ export async function createDynamicQR(
   return withQuota(async (uid) => (await createDynamicQRForUser(uid, url)).svg)
 }
 
+/** Creates a dynamic QR and returns the full client card payload to avoid a page refresh. */
+export async function createDynamicQRItem(
+  url: string,
+): Promise<QuotaResult<ClientIQRS>> {
+  return withQuota(async (uid) => {
+    const created = await createDynamicQRForUser(uid, url)
+    return {
+      alias: created.key,
+      destinationUrl: created.destinationUrl,
+      userId: uid,
+      disabled: false,
+      views: null,
+      createdAt: new Date().toString(),
+      shortUrl: created.shortUrl,
+      svg: created.svg,
+    }
+  })
+}
+
 /** null means unlimited (or a failed lookup), as before. */
 export async function getActiveQrLimit() {
   return withUser<number | null>(getActiveQrLimitForUser, null)
@@ -65,17 +85,15 @@ export async function updateUrlDynamicQR(key: string, url: string) {
 export async function listDynamicQRs() {
   return withUser(async (uid) => {
     const qrs = await listDynamicQRsForUser(uid)
-    return Promise.all(
-      qrs.map(async (item) => {
-        const shortUrl = getWorkerUrl(item.alias)
-        return {
-          ...item,
-          createdAt: transformTimestamp(item.createdAt),
-          shortUrl,
-          svg: await generateQr(shortUrl),
-        }
-      }),
-    )
+    return qrs.map((item) => {
+      const shortUrl = getWorkerUrl(item.alias)
+      return {
+        ...item,
+        createdAt: transformTimestamp(item.createdAt),
+        shortUrl,
+        svg: generateQrSync(shortUrl),
+      }
+    })
   }, null)
 }
 

@@ -1,14 +1,10 @@
-'use server'
-
 import { Text } from '@/i18n/provider'
 
 import { getUserMe } from '@/data/services/get-user-me-service'
 
 import { Generate } from './generate'
 
-export async function Hero() {
-  const user = await getUserMe()
-
+export function HeroView({ isUserLogged }: { isUserLogged: boolean }) {
   return (
     <section className="mb-12 flex flex-col gap-5 sm:mb-20">
       <div className="relative flex flex-col items-center gap-4 pt-2 text-center">
@@ -28,7 +24,12 @@ export async function Hero() {
           <Text id="yours" />
         </div>
       </div>
-      <Generate isUserLogged={!!user?.uid} />
+      <Generate isUserLogged={isUserLogged} />
     </section>
   )
+}
+
+export async function Hero() {
+  const user = await getUserMe()
+  return <HeroView isUserLogged={!!user?.uid} />
 }

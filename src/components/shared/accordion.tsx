@@ -18,7 +18,11 @@ export function Accordion({
   titleClassName,
 }: AccordionProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen)
-  const toggle = () => setIsOpen(!isOpen)
+  const [hasOpened, setHasOpened] = useState(defaultOpen)
+  const toggle = () => {
+    setHasOpened(true)
+    setIsOpen((open) => !open)
+  }
 
   return (
     <div
@@ -52,7 +56,7 @@ export function Accordion({
           <div
             className={`p-4 transition-opacity duration-200 ${isOpen ? 'opacity-100 transform-none' : 'opacity-0 '}`}
           >
-            {children}
+            {hasOpened ? children : null}
           </div>
         </div>
       </div>

@@ -1,14 +1,15 @@
-import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { after } from 'next/server'
-import { createMcpServer } from '@/data/mcp/server'
+import { handleMcpRequest } from '@/data/mcp/server'
 import { resolveApiKey } from '@/data/services/api-key-service'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+const BEARER_RE = /^Bearer\s+(\S+)$/i
+
 async function handleRequest(request: Request) {
   const authorization = request.headers.get('authorization')
-  const key = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1]
+  const key = authorization?.match(BEARER_RE)?.[1]
   let identity: Awaited<ReturnType<typeof resolveApiKey>>
   try {
     identity = key ? await resolveApiKey(key) : null
@@ -48,21 +49,7 @@ async function handleRequest(request: Request) {
     return new Response(null, { status: 405, headers: { Allow: 'POST' } })
   }
 
-  const server = createMcpServer(identity.uid)
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  })
-
-  try {
-    await server.connect(transport)
-    const response = await transport.handleRequest(request)
-    response.headers.set('Cache-Control', 'no-store')
-    return response
-  } finally {
-    // JSON mode finishes tool execution before handleRequest resolves.
-    await server.close()
-  }
+  return handleMcpRequest(request, identity.uid)
 }
 
 export { handleRequest as POST, handleRequest as GET, handleRequest as DELETE }

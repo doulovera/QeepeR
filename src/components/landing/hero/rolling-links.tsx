@@ -13,18 +13,43 @@ const LINKS = [
 ]
 
 // The first link is repeated at the end so the roll can wrap around seamlessly
-const ITEMS = [...LINKS, LINKS[0]]
+const ITEMS = [
+  ...LINKS.map((link) => ({ key: link, link })),
+  { key: `${LINKS[0]}-loop`, link: LINKS[0] },
+]
 
 export function RollingLinks({ className }: { className?: string }) {
   const [index, setIndex] = useState(0)
   const [animate, setAnimate] = useState(true)
 
   useEffect(() => {
-    const id = setInterval(() => {
-      setAnimate(true)
-      setIndex((i) => (i >= LINKS.length ? 1 : i + 1))
-    }, 1800)
-    return () => clearInterval(id)
+    let id: ReturnType<typeof setInterval> | null = null
+
+    const start = () => {
+      if (id !== null || document.hidden) return
+      id = setInterval(() => {
+        setAnimate(true)
+        setIndex((i) => (i >= LINKS.length ? 1 : i + 1))
+      }, 1800)
+    }
+
+    const stop = () => {
+      if (id === null) return
+      clearInterval(id)
+      id = null
+    }
+
+    const onVisibility = () => {
+      if (document.hidden) stop()
+      else start()
+    }
+
+    start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [])
 
   const handleTransitionEnd = () => {
@@ -38,13 +63,14 @@ export function RollingLinks({ className }: { className?: string }) {
       <span
         className={cn(
           'flex flex-col',
-          animate && 'transition-transform duration-500 ease-out motion-reduce:transition-none',
+          animate &&
+            'transition-transform duration-500 ease-out motion-reduce:transition-none',
         )}
         style={{ transform: `translateY(-${(index * 100) / ITEMS.length}%)` }}
         onTransitionEnd={handleTransitionEnd}
       >
-        {ITEMS.map((link, i) => (
-          <span key={`${link}-${i}`} className="block truncate">
+        {ITEMS.map(({ key, link }) => (
+          <span key={key} className="block truncate">
             {link}
           </span>
         ))}

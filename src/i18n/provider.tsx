@@ -11,6 +11,11 @@ import {
 
 const LocaleContext = createContext<Locale>('en')
 
+const TRANSLATORS: Record<Locale, (key: MessageKey) => string> = {
+  en: (key) => messages.en[key],
+  es: (key) => messages.es[key],
+}
+
 export function LocaleProvider({
   children,
   initialLocale,
@@ -30,11 +35,14 @@ export function LocaleProvider({
         override,
         navigator.languages?.[0] || navigator.language,
       )
-      setLocale(detected)
-      document.documentElement.lang = detected
-      document
-        .querySelector('meta[name="description"]')
-        ?.setAttribute('content', messages[detected].description)
+      setLocale((prev) => (prev === detected ? prev : detected))
+      if (document.documentElement.lang !== detected) {
+        document.documentElement.lang = detected
+      }
+      const meta = document.querySelector('meta[name="description"]')
+      if (meta && meta.getAttribute('content') !== messages[detected].description) {
+        meta.setAttribute('content', messages[detected].description)
+      }
     }
     updateLocale()
     window.addEventListener('languagechange', updateLocale)
@@ -48,7 +56,7 @@ export function LocaleProvider({
 
 export function useTranslations() {
   const locale = useContext(LocaleContext)
-  return (key: MessageKey) => messages[locale][key]
+  return TRANSLATORS[locale]
 }
 
 // Server components can render this client component without becoming client components.

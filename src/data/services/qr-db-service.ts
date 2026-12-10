@@ -53,14 +53,7 @@ export const listUserQrs = async (uid: string) => {
 
 export const updateQRUrlInDB = async (key: string, url: string) => {
   try {
-    const qr = await QRs.getByAlias(key)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
-
-    const link = new QRs(key, url, qr.userId)
-    await link.update({ destinationUrl: url })
-
+    await QRs.updateUrlByAlias(key, url)
     return true
   } catch (error) {
     console.error('Error updating QR URL: ', error)
@@ -68,14 +61,18 @@ export const updateQRUrlInDB = async (key: string, url: string) => {
   }
 }
 
-export const deleteQRInDB = async (key: string) => {
+export const deleteQRInDB = async (key: string, userId?: string) => {
   try {
-    const qr = await QRs.getByAlias(key)
-    if (!qr) {
-      throw new Error('QR code not found')
+    let ownerId = userId
+    if (!ownerId) {
+      const qr = await QRs.getByAlias(key)
+      if (!qr) {
+        throw new Error('QR code not found')
+      }
+      ownerId = qr.userId
     }
 
-    await QRs.deleteByAlias(key, qr.userId)
+    await QRs.deleteByAlias(key, ownerId)
     return true
   } catch (error) {
     console.error('Error deleting QR code: ', error)
@@ -85,11 +82,6 @@ export const deleteQRInDB = async (key: string) => {
 
 export const updateDisableQRInDB = async (key: string, value: boolean) => {
   try {
-    const qr = await QRs.getByAlias(key)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
-
     await QRs.updateDisabledByAlias(key, value)
     return true
   } catch (error) {
