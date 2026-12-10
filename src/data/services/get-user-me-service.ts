@@ -1,4 +1,5 @@
-import { getUserByCookie } from "../actions/auth-actions"
+import { cache } from 'react'
+import { getUserByCookie } from '../actions/auth-actions'
 
 type User = {
   uid: string
@@ -7,17 +8,21 @@ type User = {
   name: string
 }
 
-export async function getUserMe (): Promise<User | null> {
+async function fetchUserMe(): Promise<User | null> {
   try {
     const user = await getUserByCookie()
 
     if (!user) {
-      throw new Error('Failed to get user')
+      return null
     }
 
     const { uid, email, picture, name } = user
     return { uid, email, picture, name }
-  } catch (error) {
+  } catch {
     return null
   }
 }
+
+// React.cache deduplicates calls within a single server render (Header + Hero + Mcp + Page).
+export const getUserMe: () => Promise<User | null> =
+  typeof cache === 'function' ? cache(fetchUserMe) : fetchUserMe

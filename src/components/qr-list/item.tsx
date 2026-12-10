@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ClientIQRS } from '@/data/models/IQRs'
 import { useTranslations } from '@/i18n/provider'
 import { cn } from '@/lib'
@@ -9,21 +10,26 @@ import { QrImage } from '../shared/qr-image'
 import { DestinationUrlField } from './form/destination-url-field'
 import { EditForm } from './form/edit-form'
 
-type Props = ClientIQRS
+type Props = ClientIQRS & {
+  onUpdateUrl?: (id: string, url: string) => void
+  onToggleDisabled?: (id: string, disabled: boolean) => void
+  onDelete?: (id: string) => void
+}
 
-export function Item({
+export const Item = memo(function Item({
   alias,
-  createdAt,
   destinationUrl,
   disabled,
-  userId,
   views,
   shortUrl,
   svg,
+  onUpdateUrl,
+  onToggleDisabled,
+  onDelete,
 }: Props) {
   const t = useTranslations()
   return (
-    <article className="border-4 border-black bg-white shadow-[12px_12px_0_#000]">
+    <article className="border-4 border-black bg-white shadow-[12px_12px_0_#000] [content-visibility:auto] [contain-intrinsic-size:auto_360px]">
       <header className="flex items-center justify-between gap-3 bg-black px-5 py-2 text-white sm:px-8">
         <p className="min-w-0 truncate font-mono text-sm font-bold">
           <span className="text-white/60">{t('alias')}</span>{' '}
@@ -62,7 +68,11 @@ export function Item({
               <p className="mb-2 text-sm font-black uppercase sm:text-base">
                 {t('destinationUrl')}
               </p>
-              <DestinationUrlField id={alias} destinationUrl={destinationUrl} />
+              <DestinationUrlField
+                id={alias}
+                destinationUrl={destinationUrl}
+                onUpdated={onUpdateUrl}
+              />
             </div>
 
             <div className="flex w-fit items-center gap-3 border-2 border-dashed border-black px-4 py-2">
@@ -99,9 +109,14 @@ export function Item({
           containerClassName="mt-8 border-4 border-black bg-white"
           titleClassName="text-base font-black uppercase sm:text-lg"
         >
-          <EditForm id={alias} disabled={disabled} />
+          <EditForm
+            id={alias}
+            disabled={disabled}
+            onToggled={onToggleDisabled}
+            onDeleted={onDelete}
+          />
         </Accordion>
       </div>
     </article>
   )
-}
+})

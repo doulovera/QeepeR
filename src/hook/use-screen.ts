@@ -1,19 +1,17 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 export type ScreenSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl'
 
-const breakpoints: Record<Exclude<ScreenSize, 'xs'>, number> = {
-  sm: 640,
-  md: 768,
-  lg: 1024,
-  xl: 1280,
-  '2xl': 1536,
-}
+const QUERIES: ReadonlyArray<readonly [Exclude<ScreenSize, 'xs'>, string]> = [
+  ['2xl', '(min-width: 1536px)'],
+  ['xl', '(min-width: 1280px)'],
+  ['lg', '(min-width: 1024px)'],
+  ['md', '(min-width: 768px)'],
+  ['sm', '(min-width: 640px)'],
+]
 
-// Order of screen sizes from smallest to largest
 const sizeOrder: ScreenSize[] = ['xs', 'sm', 'md', 'lg', 'xl', '2xl']
 
-// Helper function to check if a size is at least a certain size
 export const isAtLeast = (
   current: ScreenSize,
   minimum: ScreenSize,
@@ -25,35 +23,33 @@ export const useScreen = () => {
   const [screenSize, setScreenSize] = useState<ScreenSize>('xs')
 
   useEffect(() => {
-    // Function to determine the screen size
-    const updateScreenSize = () => {
-      const width = window.innerWidth
-      if (width >= breakpoints['2xl']) {
-        setScreenSize('2xl')
-      } else if (width >= breakpoints.xl) {
-        setScreenSize('xl')
-      } else if (width >= breakpoints.lg) {
-        setScreenSize('lg')
-      } else if (width >= breakpoints.md) {
-        setScreenSize('md')
-      } else if (width >= breakpoints.sm) {
-        setScreenSize('sm')
-      } else {
-        setScreenSize('xs')
+    const mediaLists = QUERIES.map(
+      ([size, query]) => [size, window.matchMedia(query)] as const,
+    )
+
+    const update = () => {
+      for (const [size, mql] of mediaLists) {
+        if (mql.matches) {
+          setScreenSize((prev) => (prev === size ? prev : size))
+          return
+        }
       }
+      setScreenSize((prev) => (prev === 'xs' ? prev : 'xs'))
     }
 
-    // Set initial screen size
-    updateScreenSize()
+    update()
 
-    // Add event listener for window resize
-    window.addEventListener('resize', updateScreenSize)
+    for (const [, mql] of mediaLists) {
+      mql.addEventListener('change', update)
+    }
 
-    // Clean up event listener
-    return () => window.removeEventListener('resize', updateScreenSize)
+    return () => {
+      for (const [, mql] of mediaLists) {
+        mql.removeEventListener('change', update)
+      }
+    }
   }, [])
 
-  // Return screen size and helper functions
   return {
     size: screenSize,
     isXs: screenSize === 'xs',

@@ -4,8 +4,6 @@ import { firestore } from 'firebase-admin'
 import { _db } from '@/lib/firebase/admin'
 import { QR_COLLECTION, USER_COLLECTION } from '@/constants/collections'
 
-const IN_QUERY_LIMIT = 30
-
 export class QRs implements IQRs {
   alias: string
   destinationUrl: string
@@ -58,38 +56,35 @@ export class QRs implements IQRs {
 
   static async getByAlias(alias: string): Promise<IQRs | null> {
     const doc = await QRs.collection().doc(alias).get()
-    /// @ts-ignore
     return doc.exists ? ({ alias: doc.id, ...doc.data() } as IQRs) : null
   }
 
+  /**
+   * Single-query lookup using Firestore's automatic single-field `userId` index.
+   * Replaces the 2-phase subcollection + chunked `IN` query pattern.
+   */
   static async getLinksByUser(userId: string): Promise<IQRs[]> {
-    const userLinksSnapshot = await QRs.userLinksCollection(userId).get()
-    const aliases = userLinksSnapshot.docs.map((doc) => doc.id)
-
-    // Firestore `in` queries accept at most 30 values, so fetch in chunks.
-    const chunks: string[][] = []
-    for (let i = 0; i < aliases.length; i += IN_QUERY_LIMIT) {
-      chunks.push(aliases.slice(i, i + IN_QUERY_LIMIT))
-    }
-
-    const snapshots = await Promise.all(
-      chunks.map((chunk) =>
-        QRs.collection()
-          .where(firestore.FieldPath.documentId(), 'in', chunk)
-          .get(),
-      ),
-    )
-    return snapshots.flatMap((snapshot) =>
-      snapshot.docs.map((doc) => ({ alias: doc.id, ...doc.data() }) as IQRs),
+    const snapshot = await QRs.collection().where('userId', '==', userId).get()
+    return snapshot.docs.map(
+      (doc) => ({ alias: doc.id, ...doc.data() }) as IQRs,
     )
   }
 
+  /**
+   * Field-projected query transfers only `disabled` in a single round-trip.
+   */
   static async countByUser(
     userId: string,
   ): Promise<{ enabled: number; total: number }> {
-    const links = await QRs.getLinksByUser(userId)
-    const enabled = links.filter((link) => !link.disabled).length
-    return { enabled, total: links.length }
+    const snapshot = await QRs.collection()
+      .where('userId', '==', userId)
+      .select('disabled')
+      .get()
+    let enabled = 0
+    for (const doc of snapshot.docs) {
+      if (!doc.data().disabled) enabled++
+    }
+    return { enabled, total: snapshot.docs.length }
   }
 
   static async deleteByAlias(alias: string, userId: string): Promise<void> {
@@ -104,16 +99,17 @@ export class QRs implements IQRs {
     await batch.commit()
   }
 
+  static async updateUrlByAlias(
+    alias: string,
+    destinationUrl: string,
+  ): Promise<void> {
+    await QRs.collection().doc(alias).update({ destinationUrl })
+  }
+
   static async updateDisabledByAlias(
     alias: string,
     value: boolean,
   ): Promise<void> {
-    const qr = await QRs.getByAlias(alias)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
-
-    const qrInstance = new QRs(alias, qr.destinationUrl, qr.userId)
-    await qrInstance.update({ disabled: value })
+    await QRs.collection().doc(alias).update({ disabled: value })
   }
 }

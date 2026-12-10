@@ -1,5 +1,6 @@
 'use client'
 
+import type { ClientIQRS } from '@/data/models/IQRs'
 import { useTranslations } from '@/i18n/provider'
 
 import { useState } from 'react'
@@ -21,12 +22,14 @@ interface Props {
   isUserLogged: boolean
   defaultDynamicSwitch?: boolean
   hideable?: boolean
+  onCreatedDynamic?: (item: ClientIQRS) => void
 }
 
 export function Generate({
   isUserLogged,
   defaultDynamicSwitch,
   hideable = false,
+  onCreatedDynamic,
 }: Props) {
   const t = useTranslations()
   const [isDynamic, setIsDynamic] = useState(Boolean(defaultDynamicSwitch))
@@ -78,6 +81,7 @@ export function Generate({
                 isUserLogged={isUserLogged}
                 isDynamic={isDynamic}
                 setIsDynamic={setIsDynamic}
+                onCreatedDynamic={onCreatedDynamic}
               />
             </div>
             <div className="hidden bg-black lg:block" />

@@ -17,9 +17,11 @@ const iconButton =
 export const DestinationUrlField = ({
   id,
   destinationUrl,
+  onUpdated,
 }: {
   id: string
   destinationUrl: string
+  onUpdated?: (id: string, url: string) => void
 }) => {
   const t = useTranslations()
   const router = useRouter()
@@ -47,8 +49,12 @@ export const DestinationUrlField = ({
     if (response) {
       setSavedUrl(url)
       setIsEditing(false)
-      // Refetch the list so search and sort see the new URL.
-      router.refresh()
+      if (onUpdated) {
+        onUpdated(id, url)
+      } else {
+        // Refetch the list so search and sort see the new URL.
+        router.refresh()
+      }
     } else {
       // TODO: add toast notification for error
       alert(t('updateError'))

@@ -117,6 +117,32 @@ const en = {
   apiKeyError: 'Unable to update API keys. Please try again.',
   apiKeyLoadError: 'Unable to load API keys. Use Refresh keys to try again.',
   apiKeyCopyError: 'Unable to copy. Select the key and copy it manually.',
+  mcpHeading: 'Use QeepeR from your AI',
+  mcpDescription:
+    'Connect Claude Code, Codex, Hermes, or any MCP client to QeepeR’s hosted server. Generate QR images and manage dynamic links without leaving your chat.',
+  mcpStaticTitle: 'Static SVG & PNG',
+  mcpStaticBody:
+    'Render QR codes for any URL or text with custom colors, size, margin, and error correction without using dynamic quota.',
+  mcpDynamicTitle: 'Dynamic links',
+  mcpDynamicBody:
+    'Create editable short-link QRs and update their destination URL anytime without reprinting a single code.',
+  mcpManageTitle: 'Search & toggle',
+  mcpManageBody:
+    'List and filter your QRs, pause or resume redirects on the fly, delete old links, and inspect your plan limits.',
+  mcpKeysTitle: 'Scoped API keys',
+  mcpKeysBody:
+    'Create up to 10 named keys in your profile. Each key is shown once, limited to your account, and revocable anytime.',
+  mcpNoInstall: 'No local install',
+  mcpClientsLabel: 'AI clients',
+  mcpDefaultHint:
+    'Works with any MCP client that supports Streamable HTTP and Bearer auth.',
+  mcpToolsHeading: '9 built-in tools',
+  mcpCtaLoggedInHelp:
+    'Your account is ready. Create an API key in your profile to get pre-filled setup commands.',
+  mcpCtaLoggedOutHelp:
+    'Sign in to create an API key and get pre-filled setup commands in your profile.',
+  mcpCtaLoggedIn: 'Manage API keys',
+  mcpCtaLoggedOut: 'Sign in for an API key',
 }
 
 export type MessageKey = keyof typeof en
@@ -224,6 +250,32 @@ const es: Record<MessageKey, string> = {
     'No se pudieron cargar las claves de API. Usa Actualizar claves para volver a intentarlo.',
   apiKeyCopyError:
     'No se pudo copiar. Selecciona la clave y cópiala manualmente.',
+  mcpHeading: 'Usa QeepeR desde tu IA',
+  mcpDescription:
+    'Conecta Claude Code, Codex, Hermes o cualquier cliente MCP al servidor alojado de QeepeR. Genera códigos QR y administra tus enlaces dinámicos sin salir del chat.',
+  mcpStaticTitle: 'SVG y PNG estáticos',
+  mcpStaticBody:
+    'Genera códigos QR para cualquier URL o texto con colores, tamaño, margen y corrección de errores a medida sin consumir cuota.',
+  mcpDynamicTitle: 'Enlaces dinámicos',
+  mcpDynamicBody:
+    'Crea códigos QR con enlace corto editable y cambia su URL de destino cuando quieras sin volver a imprimir.',
+  mcpManageTitle: 'Busca y controla',
+  mcpManageBody:
+    'Lista y filtra tus QR, pausa o reactiva redirecciones al instante, elimina enlaces antiguos y revisa los límites de tu plan.',
+  mcpKeysTitle: 'Claves con alcance',
+  mcpKeysBody:
+    'Crea hasta 10 claves con nombre en tu perfil. Cada clave se muestra una sola vez, accede solo a tu cuenta y se revoca cuando quieras.',
+  mcpNoInstall: 'Sin instalación local',
+  mcpClientsLabel: 'Clientes de IA',
+  mcpDefaultHint:
+    'Funciona con cualquier cliente MCP compatible con Streamable HTTP y autenticación Bearer.',
+  mcpToolsHeading: '9 herramientas incluidas',
+  mcpCtaLoggedInHelp:
+    'Tu cuenta está lista. Crea una clave de API en tu perfil para obtener los comandos ya configurados.',
+  mcpCtaLoggedOutHelp:
+    'Inicia sesión para crear una clave de API y obtener los comandos ya configurados en tu perfil.',
+  mcpCtaLoggedIn: 'Administrar claves de API',
+  mcpCtaLoggedOut: 'Inicia sesión para tu clave',
 }
 
 export const messages = { en, es }

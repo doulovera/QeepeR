@@ -16,9 +16,13 @@ import {
 export const EditForm = ({
   id,
   disabled,
+  onToggled,
+  onDeleted,
 }: {
   id: string
   disabled: boolean
+  onToggled?: (id: string, disabled: boolean) => void
+  onDeleted?: (id: string) => void
 }) => {
   const t = useTranslations()
   const router = useRouter()
@@ -63,8 +67,10 @@ export const EditForm = ({
       [name]: response ? 'SUCCESS' : 'FAILED',
     })
 
-    // Refetch the list so the card reflects its new status.
-    if (response) router.refresh()
+    if (response) {
+      if (onToggled) onToggled(id, value)
+      else router.refresh()
+    }
   }
 
   const handleDelete = async () => {
@@ -77,8 +83,8 @@ export const EditForm = ({
 
     if (response) {
       setStatus({ ...status, delete: 'SUCCESS' })
-      // Refetch the list so the deleted card goes away.
-      router.refresh()
+      if (onDeleted) onDeleted(id)
+      else router.refresh()
     } else {
       setStatus({ ...status, delete: 'FAILED' })
     }

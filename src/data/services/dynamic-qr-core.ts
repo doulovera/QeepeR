@@ -3,7 +3,7 @@ import 'server-only'
 import { PLANS } from '@/constants/plans'
 import { QRs } from '@/data/models/QRs'
 import { User } from '@/data/models/Users'
-import { generateQr } from '@/utils/generate-qr'
+import { generateQrSync } from '@/utils/generate-qr'
 import { getWorkerUrl } from '@/utils/get-worker-url'
 import {
   addQR,
@@ -84,7 +84,7 @@ export async function createDynamicQRForUser(uid: string, url: string) {
     key: workerQR.key,
     shortUrl: workerQR.url,
     destinationUrl: url,
-    svg: await generateQr(workerQR.url),
+    svg: generateQrSync(workerQR.url),
   }
 }
 
@@ -125,7 +125,7 @@ export async function deleteDynamicQRForUser(uid: string, key: string) {
   const removed = qr.disabled ? 'missing' : await deleteWorkerQR(key)
   if (!removed) throw new QRUserError('Failed to delete QR')
 
-  if (!(await deleteQRInDB(key))) {
+  if (!(await deleteQRInDB(key, uid))) {
     // Only restore a link that existed before.
     if (removed === 'deleted') await createWorkerQR(qr.destinationUrl, { key })
     throw new QRUserError('Failed to delete QR')
@@ -147,11 +147,15 @@ export async function disableDynamicQRForUser(uid: string, key: string) {
 }
 
 export async function enableDynamicQRForUser(uid: string, key: string) {
-  const qr = await getOwnedQR(key, uid)
+  if (!uid || !key || key.includes('/')) throw new QRUserError('Unauthorized')
+  // Fetch the QR and check active quota in parallel to halve Firestore round-trips.
+  const [qr, quota] = await Promise.all([
+    getOwnedQR(key, uid),
+    checkCanEnableQR(uid),
+  ])
   // An already enabled QR holds its slot; just make sure the link exists.
-  if (qr.disabled) {
-    const quota = await checkCanEnableQR(uid)
-    if (!quota.ok) throw new QRQuotaError(quota.error, quota.limit)
+  if (qr.disabled && !quota.ok) {
+    throw new QRQuotaError(quota.error, quota.limit)
   }
 
   // Create the link before taking an active slot.

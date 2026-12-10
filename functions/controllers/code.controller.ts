@@ -79,8 +79,10 @@ export const getInfoDynamicQR = async (c: QeeperCtx) => {
         400,
       )
 
-    const destinationUrl = await getQrLink(c, key)
-    const views = await getQrViews(c, key)
+    const [destinationUrl, views] = await Promise.all([
+      getQrLink(c, key),
+      getQrViews(c, key),
+    ])
     const isViewsDisabled = views === null
 
     const response = {

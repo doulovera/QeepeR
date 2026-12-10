@@ -20,6 +20,7 @@ export class ApiKeyError extends Error {
 
 const collection = () => _db.collection(API_KEY_COLLECTION)
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex')
+const inFlightTouches = new Map<string, Promise<void>>()
 
 function toClient(id: string, data: IApiKey): ClientApiKey {
   return {
@@ -53,8 +54,10 @@ export async function createApiKeyForUser(uid: string, name: string) {
   await _db.runTransaction(async (transaction) => {
     // The user doc serializes concurrent creates even when the query is empty.
     const userRef = _db.collection(USER_COLLECTION).doc(uid)
-    await transaction.get(userRef)
-    const keys = await transaction.get(collection().where('uid', '==', uid))
+    const [, keys] = await Promise.all([
+      transaction.get(userRef),
+      transaction.get(collection().where('uid', '==', uid)),
+    ])
     const activeCount = keys.docs.filter((doc) => !doc.data().revokedAt).length
     if (activeCount >= MAX_ACTIVE_API_KEYS) throw new ApiKeyError('key_limit')
 
@@ -95,7 +98,8 @@ export async function revokeApiKeyForUser(uid: string, id: string) {
 /** No cached auth: revocations are checked with a direct hash document lookup. */
 export async function resolveApiKey(key: string) {
   if (!KEY_PATTERN.test(key)) return null
-  const ref = collection().doc(hashKey(key))
+  const hash = hashKey(key)
+  const ref = collection().doc(hash)
   const snapshot = await ref.get()
   const data = snapshot.data() as IApiKey | undefined
   if (!data?.uid || data.revokedAt) return null
@@ -109,22 +113,30 @@ export async function resolveApiKey(key: string) {
         Date.now() - data.lastUsedAt.toMillis() < LAST_USED_INTERVAL_MS
       )
         return
-      try {
-        await _db.runTransaction(async (transaction) => {
-          const current = (await transaction.get(ref)).data() as
-            | IApiKey
-            | undefined
-          if (!current || current.revokedAt) return
-          if (
-            current.lastUsedAt &&
-            Date.now() - current.lastUsedAt.toMillis() < LAST_USED_INTERVAL_MS
-          )
-            return
-          transaction.update(ref, { lastUsedAt: Timestamp.now() })
-        })
-      } catch {
-        console.error('Failed to update API key last-used timestamp')
-      }
+      const existing = inFlightTouches.get(hash)
+      if (existing) return existing
+      const run = (async () => {
+        try {
+          await _db.runTransaction(async (transaction) => {
+            const current = (await transaction.get(ref)).data() as
+              | IApiKey
+              | undefined
+            if (!current || current.revokedAt) return
+            if (
+              current.lastUsedAt &&
+              Date.now() - current.lastUsedAt.toMillis() < LAST_USED_INTERVAL_MS
+            )
+              return
+            transaction.update(ref, { lastUsedAt: Timestamp.now() })
+          })
+        } catch {
+          console.error('Failed to update API key last-used timestamp')
+        } finally {
+          inFlightTouches.delete(hash)
+        }
+      })()
+      inFlightTouches.set(hash, run)
+      return run
     },
   }
 }

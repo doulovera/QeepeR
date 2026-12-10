@@ -7,7 +7,11 @@ import { useTranslations } from '@/i18n/provider'
 import { ChevronDown } from '@/components/icons/chevron-down'
 import { LogOut } from '@/components/icons/log-out'
 import { Button } from '@/components/ui/button'
-import { logInWithGoogle, logOut } from '@/data/services/auth-service'
+import {
+  logInWithGoogle,
+  logOut,
+  preloadAuth,
+} from '@/data/services/auth-service'
 import { cn } from '@/lib'
 
 type Props = {
@@ -108,7 +112,11 @@ export function LoginHeader({ name }: Props) {
   if (name) return <AccountMenu name={name} />
 
   return (
-    <Button onClick={handleLogIn}>
+    <Button
+      onClick={handleLogIn}
+      onMouseEnter={preloadAuth}
+      onFocus={preloadAuth}
+    >
       <span className="px-4">{t('login')}</span>
     </Button>
   )

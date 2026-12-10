@@ -1,17 +1,30 @@
 import { useTranslations } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/messages'
+import type { ClientIQRS } from '@/data/models/IQRs'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { API_BASE_URL } from '@/constants/app'
 /* actions */
-import { createDynamicQR } from '@/data/actions/dynamic-code-actions'
+import {
+  createDynamicQR,
+  createDynamicQRItem,
+} from '@/data/actions/dynamic-code-actions'
 /* components */
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Qr } from '@/components/icons/qr'
 import { Link } from '@/components/icons/link'
 import { LoadingDots } from '@/components/shared/loading-dots'
-import { generateQr } from '@/utils/generate-qr'
+
+let qrSvgModulePromise: Promise<typeof import('@/utils/generate-qr-svg')> | null =
+  null
+
+function loadQrSvgModule() {
+  if (!qrSvgModulePromise) {
+    qrSvgModulePromise = import('@/utils/generate-qr-svg')
+  }
+  return qrSvgModulePromise
+}
 
 const DEFAULT_SCHEME = 'https://'
 
@@ -42,6 +55,7 @@ interface Props {
   isUserLogged: boolean
   isDynamic: boolean
   setIsDynamic: (isDynamic: boolean) => void
+  onCreatedDynamic?: (item: ClientIQRS) => void
 }
 
 export function QrGenerationForm({
@@ -49,6 +63,7 @@ export function QrGenerationForm({
   isUserLogged,
   isDynamic,
   setIsDynamic,
+  onCreatedDynamic,
 }: Props) {
   const t = useTranslations()
   const router = useRouter()
@@ -90,10 +105,26 @@ export function QrGenerationForm({
     setError(null)
     try {
       if (!isDynamic) {
-        const svg = await generateQr(value)
-        setSvg(svg)
+        const { generateQrSync } = await loadQrSvgModule()
+        setSvg(generateQrSync(value))
       } else {
         if (!isUserLogged) return
+        if (onCreatedDynamic) {
+          const result = await createDynamicQRItem(value)
+          if (!result.ok) {
+            const message = t(CREATE_ERRORS[result.error])
+            setError(
+              'limit' in result
+                ? message.replace('{limit}', String(result.limit))
+                : message,
+            )
+            return
+          }
+          setSvg(result.data.svg)
+          onCreatedDynamic(result.data)
+          return
+        }
+
         const result = await createDynamicQR(value)
         if (!result.ok) {
           const message = t(CREATE_ERRORS[result.error])
@@ -114,10 +145,7 @@ export function QrGenerationForm({
   }
 
   return (
-    <form
-      className="flex flex-1 flex-col gap-5"
-      onSubmit={handleSubmit}
-    >
+    <form className="flex flex-1 flex-col gap-5" onSubmit={handleSubmit}>
       <div className="flex flex-col gap-3.5">
         <label className="flex flex-col gap-2" htmlFor="landing-url">
           <span className="text-sm font-black uppercase sm:text-base">
@@ -133,6 +161,9 @@ export function QrGenerationForm({
               inputMode="url"
               autoComplete="url"
               value={isDynamic ? rest : url}
+              onFocus={() => {
+                if (!isDynamic) void loadQrSvgModule()
+              }}
               onChange={handleUrlChange}
               placeholder={
                 isDynamic
