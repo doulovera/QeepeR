@@ -5,19 +5,25 @@ import Link from 'next/link'
 import { useTranslations } from '@/i18n/provider'
 
 import { ChevronDown } from '@/components/icons/chevron-down'
+import { ExternalLink } from '@/components/icons/external-link'
 import { LogOut } from '@/components/icons/log-out'
 import { Button } from '@/components/ui/button'
 import { logInWithGoogle, logOut } from '@/data/services/auth-service'
 import { cn } from '@/lib'
+import { USER_LINKS } from './nav'
 
 type Props = {
   name?: string
 }
 
+const menuItem =
+  'flex w-full items-center gap-2 whitespace-nowrap px-4 py-3 text-left text-[15px] hover:bg-tint focus-visible:outline-offset-[-4px]'
+
 function AccountMenu({ name }: { name: string }) {
   const t = useTranslations()
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!isOpen) return
@@ -26,7 +32,9 @@ function AccountMenu({ name }: { name: string }) {
       if (!containerRef.current?.contains(e.target as Node)) setIsOpen(false)
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false)
+      if (e.key !== 'Escape') return
+      setIsOpen(false)
+      buttonRef.current?.focus()
     }
 
     document.addEventListener('pointerdown', onPointerDown)
@@ -46,47 +54,52 @@ function AccountMenu({ name }: { name: string }) {
   }
 
   return (
-    <div ref={containerRef} className="relative">
-      {/* One bordered group; the divider between both halves is the shared border */}
-      <div className="flex h-10 items-stretch rounded-base border-2 border-border bg-secondary-background shadow-shadow">
-        <Link
-          href="/profile"
-          title={t('profile')}
-          className="flex items-center rounded-l-base px-3 transition-colors hover:bg-main/20"
-        >
-          {name.split(' ')[0]}
-        </Link>
-        <button
-          type="button"
-          aria-label={t('accountMenu')}
-          aria-expanded={isOpen}
-          aria-haspopup="menu"
-          onClick={() => setIsOpen(!isOpen)}
+    <div
+      ref={containerRef}
+      className="relative"
+      // Tabbing past the last item closes the menu.
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          setIsOpen(false)
+        }
+      }}
+    >
+      <Button
+        ref={buttonRef}
+        size="md"
+        title={t('accountMenu')}
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        <span className="max-w-32 truncate">{name.split(' ')[0]}</span>
+        <ChevronDown
           className={cn(
-            'flex items-center rounded-r-base border-l-2 border-border px-2 transition-colors',
-            isOpen ? 'bg-main/20' : 'hover:bg-main/20',
+            'size-5 transition-transform motion-reduce:transition-none',
+            isOpen && 'rotate-180',
           )}
-        >
-          <ChevronDown
-            className={cn(
-              'size-5 transition-transform',
-              isOpen && 'rotate-180',
-            )}
-          />
-        </button>
-      </div>
+        />
+      </Button>
 
       {isOpen && (
-        <div
-          role="menu"
-          className="absolute right-0 top-full z-20 mt-3 flex min-w-40 flex-col border-4 border-black bg-white shadow-[6px_6px_0_#000]"
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={handleLogOut}
-            className="flex items-center gap-2 px-4 py-3 text-left text-sm font-black uppercase text-rose-600 transition-colors hover:bg-rose-50"
+        <div className="absolute right-0 top-full z-20 mt-3 min-w-44 divide-y-2 divide-black overflow-hidden rounded-[10px] border-[3px] border-black bg-white shadow-[5px_5px_0_#000]">
+          {USER_LINKS.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => setIsOpen(false)}
+              className={cn(menuItem, 'min-[701px]:hidden')}
+            >
+              {t(label)}
+            </Link>
+          ))}
+          <Link
+            href="/profile"
+            onClick={() => setIsOpen(false)}
+            className={menuItem}
           >
+            {t('profile')}
+          </Link>
+          <button type="button" onClick={handleLogOut} className={menuItem}>
             <LogOut className="size-5 shrink-0" />
             {t('logout')}
           </button>
@@ -101,15 +114,16 @@ export function LoginHeader({ name }: Props) {
   const handleLogIn = async () => {
     const response = await logInWithGoogle()
     if (response) {
-      window.location.reload()
+      window.location.assign('/qr')
     }
   }
 
   if (name) return <AccountMenu name={name} />
 
   return (
-    <Button onClick={handleLogIn}>
-      <span className="px-4">{t('login')}</span>
+    <Button size="md" onClick={handleLogIn}>
+      {t('login')}
+      <ExternalLink />
     </Button>
   )
 }

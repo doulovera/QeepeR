@@ -17,9 +17,9 @@ export default async function Page() {
   const apiKeys = await listApiKeys()
 
   return (
-    <main className="min-w-80 w-full flex-1 bg-[#b0f0da] px-4 pb-10">
-      <div className="w-full max-w-4xl mx-auto">
-        <h1 className="text-4xl font-semibold text-center py-10">
+    <main className="dotted flex-1">
+      <div className="wrap pb-14">
+        <h1 className="my-12 text-[clamp(36px,5.45vw,76px)] leading-none tracking-[-0.058em] max-[700px]:my-8">
           <Text id="profile" />
         </h1>
         <ApiKeyManager

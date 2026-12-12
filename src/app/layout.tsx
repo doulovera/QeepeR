@@ -1,14 +1,21 @@
 import type { Metadata, Viewport } from 'next'
-import localFont from 'next/font/local'
+import { Bricolage_Grotesque, DM_Sans } from 'next/font/google'
 import './globals.css'
 import { Header } from '@/components/landing/header'
 import { LocaleProvider } from '@/i18n/provider'
 import { getLocale } from '@/i18n/server'
 import { messages } from '@/i18n/messages'
 
-const satoshiFont = localFont({
-  src: './fonts/Satoshi.woff2',
+const dmSans = DM_Sans({
+  subsets: ['latin', 'latin-ext'],
   display: 'swap',
+  variable: '--font-dm-sans',
+})
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ['latin', 'latin-ext'],
+  display: 'swap',
+  variable: '--font-bricolage',
 })
 
 export const viewport: Viewport = {
@@ -31,7 +38,7 @@ export default async function RootLayout({
   const locale = await getLocale()
 
   return (
-    <html lang={locale} className={satoshiFont.className}>
+    <html lang={locale} className={`${dmSans.variable} ${bricolage.variable}`}>
       {/* The body stays white: iOS Safari tints its toolbar from the body background. */}
       <body className="flex min-h-dvh flex-col bg-white text-black">
         <LocaleProvider initialLocale={locale}>

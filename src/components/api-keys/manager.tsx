@@ -114,9 +114,9 @@ export function ApiKeyManager({
   return (
     <details
       open={defaultOpen}
-      className="border-4 border-black bg-white p-5 shadow-[6px_6px_0_#000]"
+      className="rounded-[14px] border-[3px] border-black bg-white p-5 shadow-[5px_5px_0_#000]"
     >
-      <summary className="cursor-pointer text-xl font-black uppercase">
+      <summary className="cursor-pointer font-display text-2xl font-extrabold tracking-[-0.045em]">
         {t('apiKeys')}
       </summary>
       <p className="my-4 text-sm">{t('apiKeysHelp')}</p>
@@ -128,7 +128,7 @@ export function ApiKeyManager({
           {t('apiKeyName')}
           <Input
             id="api-key-name"
-            className="mt-2 rounded-none"
+            className="mt-2"
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder={t('apiKeyNamePlaceholder')}
@@ -139,7 +139,7 @@ export function ApiKeyManager({
         </label>
         <Button
           type="submit"
-          className="rounded-none font-black"
+          size="sm"
           disabled={pending || !name.trim()}
         >
           {t('apiKeyCreate')}
@@ -147,7 +147,7 @@ export function ApiKeyManager({
       </form>
       {secret && (
         <div
-          className="mt-5 border-2 border-dashed border-black bg-main/20 p-4"
+          className="mt-5 rounded-base border-2 border-dashed border-black bg-tint p-4"
           aria-live="polite"
         >
           <p className="mb-3 font-bold">
@@ -160,10 +160,14 @@ export function ApiKeyManager({
             {secret.value}
           </code>
           <div className="mt-4 flex flex-wrap gap-3">
-            <Button onClick={handleCopy}>
+            <Button size="sm" onClick={handleCopy}>
               {t(copied ? 'apiKeyCopied' : 'apiKeyCopy')}
             </Button>
-            <Button variant="neutral" onClick={() => setSecret(null)}>
+            <Button
+              variant="neutral"
+              size="sm"
+              onClick={() => setSecret(null)}
+            >
               {t('apiKeyDismiss')}
             </Button>
           </div>
@@ -224,6 +228,7 @@ export function ApiKeyManager({
                 ) : (
                   <Button
                     variant="destructive"
+                    size="sm"
                     disabled={pending}
                     onClick={() => handleRevoke(key.id)}
                   >
@@ -282,14 +287,14 @@ function ClientCommands({ apiKey }: { apiKey: string }) {
 
   return (
     <div className="mt-6 border-t-2 border-black pt-4">
-      <p className="mb-3 font-black uppercase">{t('apiKeyConnect')}</p>
+      <p className="mb-3 font-extrabold">{t('apiKeyConnect')}</p>
       <ol className="flex flex-col gap-4">
         {getClientCommands(apiKey).map((item, i) => (
           <li key={item.title}>
-            <p className="mb-1 text-xs font-black uppercase tracking-wide">
+            <p className="mb-1 text-sm font-extrabold">
               {i + 1}. {item.title}
             </p>
-            <div className="flex items-stretch border-2 border-black bg-white">
+            <div className="flex items-stretch overflow-hidden rounded-base border-2 border-black bg-white">
               <code className="min-w-0 flex-1 overflow-x-auto whitespace-pre p-3 text-xs select-all">
                 {item.command}
               </code>
@@ -298,7 +303,7 @@ function ClientCommands({ apiKey }: { apiKey: string }) {
                 onClick={() => handleCopy(item)}
                 aria-label={`${t('apiKeyCommandCopy')}: ${item.title}`}
                 title={t('apiKeyCommandCopy')}
-                className="flex shrink-0 items-center gap-1 border-l-2 border-black px-3 text-xs font-black uppercase transition-colors hover:bg-main/20"
+                className="flex shrink-0 items-center gap-1 border-l-2 border-black px-3 text-xs font-extrabold transition-colors hover:bg-tint focus-visible:outline-offset-[-4px]"
               >
                 <ClipboardCopy className="size-4" />
                 {copied === item.title ? t('apiKeyCopied') : null}

@@ -46,8 +46,12 @@ export function LocaleProvider({
   )
 }
 
+export function useLocale() {
+  return useContext(LocaleContext)
+}
+
 export function useTranslations() {
-  const locale = useContext(LocaleContext)
+  const locale = useLocale()
   return (key: MessageKey) => messages[locale][key]
 }
 

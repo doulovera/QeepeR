@@ -3,48 +3,34 @@ import type { ComponentProps, ElementType } from 'react'
 
 import { cn } from '@/lib'
 
-type ButtonVariant = 'default' | 'neutral' | 'noShadow' | 'reverse' | 'destructive'
-type ButtonSize = 'default' | 'sm' | 'lg' | 'icon' | 'small' | 'medium'
-type LegacyColor = 'primary' | 'light' | 'negative' | 'danger'
+type ButtonVariant = 'default' | 'cta' | 'neutral' | 'soft' | 'destructive'
+type ButtonSize = 'default' | 'sm' | 'md' | 'lg' | 'xl'
 
 const variants: Record<ButtonVariant, string> = {
-  default:
-    'border-2 border-border bg-main text-main-foreground shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none',
-  noShadow: 'border-2 border-border bg-main text-main-foreground',
-  neutral:
-    'border-2 border-border bg-secondary-background text-foreground shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none',
-  reverse:
-    'border-2 border-border bg-main text-main-foreground hover:translate-x-reverseBoxShadowX hover:translate-y-reverseBoxShadowY hover:shadow-shadow',
-  destructive:
-    'border-2 border-border bg-rose-500 text-white shadow-shadow hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none',
-}
-
-const legacyColorVariants: Record<LegacyColor, ButtonVariant> = {
-  primary: 'default',
-  light: 'neutral',
-  negative: 'neutral',
-  danger: 'destructive',
+  default: 'bg-main enabled:hover:bg-[#c7b0ff]',
+  cta: 'bg-sun enabled:hover:bg-[#ffed7c]',
+  neutral: 'bg-white enabled:hover:bg-[#ffec9d]',
+  soft: 'bg-tint enabled:hover:bg-[#ffec9d]',
+  destructive: 'bg-coral enabled:hover:bg-[#ffc6d5]',
 }
 
 const sizes: Record<ButtonSize, string> = {
-  default: 'h-10 px-4 py-2',
-  sm: 'h-9 px-3',
-  small: 'h-9 px-3 text-xs',
-  medium: 'h-12 px-4 text-md',
-  lg: 'h-11 px-8',
-  icon: 'size-10',
+  default:
+    'h-[51px] gap-3 rounded-[10px] border-[3px] px-[17px] text-base shadow-[4px_4px_0_#000] max-[700px]:h-[45px] max-[700px]:gap-2 max-[700px]:rounded-base max-[700px]:border-2 max-[700px]:px-[13px] max-[700px]:text-[15px] max-[700px]:shadow-[3px_3px_0_#000]',
+  sm: 'h-[42px] gap-2 rounded-[7px] border-2 px-3.5 text-[15px] shadow-[3px_3px_0_#000] max-[700px]:h-[38px] max-[700px]:text-sm max-[380px]:gap-[5px] max-[380px]:px-1.5 max-[380px]:text-[13px]',
+  md: 'h-[46px] gap-2.5 rounded-base border-2 px-[17px] text-base shadow-[3px_3px_0_#000] max-[780px]:h-10 max-[780px]:px-3 max-[780px]:text-sm',
+  lg: 'h-[62px] gap-3 rounded-[10px] border-[3px] px-4 text-xl tracking-[-0.03em] shadow-[5px_5px_0_#000] max-[1020px]:text-lg max-[780px]:h-[54px] max-[780px]:gap-2 max-[780px]:text-[17px] max-[370px]:px-2 max-[370px]:text-[15px]',
+  xl: 'h-[59px] gap-3 rounded-[10px] border-[3px] px-[23px] text-xl shadow-[5px_5px_0_#000] max-[930px]:h-[50px] max-[930px]:px-[15px] max-[930px]:text-[17px] max-[700px]:h-[45px] max-[700px]:gap-[7px] max-[700px]:rounded-base max-[700px]:border-2 max-[700px]:px-[13px] max-[700px]:text-[15px] max-[700px]:shadow-[3px_3px_0_#000] max-[380px]:px-2 max-[380px]:text-sm',
 }
 
 type ButtonProps = ComponentProps<'button'> & {
   asChild?: boolean
-  color?: LegacyColor
   variant?: ButtonVariant
   size?: ButtonSize
 }
 
 function Button({
   className,
-  color,
   variant = 'default',
   size = 'default',
   asChild = false,
@@ -52,14 +38,13 @@ function Button({
   ...props
 }: ButtonProps) {
   const Comp = (asChild ? Slot : 'button') as ElementType
-  const resolvedVariant = color ? legacyColorVariants[color] : variant
 
   return (
     <Comp
       type={asChild ? undefined : type || 'button'}
       className={cn(
-        'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-base text-sm font-base ring-offset-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-shadow [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
-        variants[resolvedVariant],
+        'inline-flex items-center justify-center whitespace-nowrap border-border font-extrabold tracking-[-0.015em] text-main-foreground transition-[background-color,box-shadow,transform] duration-100 enabled:active:translate-x-0.5 enabled:active:translate-y-0.5 enabled:active:shadow-[1px_1px_0_#000] disabled:cursor-not-allowed disabled:opacity-40 [&_svg:not([class*="size-"])]:size-[1.26em] [&_svg]:shrink-0',
+        variants[variant],
         sizes[size],
         className,
       )}
