@@ -32,25 +32,27 @@ async function withUser<T>(action: (uid: string) => Promise<T>, fallback: T) {
 async function withQuota<T>(
   action: (uid: string) => Promise<T>,
 ): Promise<QuotaResult<T>> {
-  return withUser<QuotaResult<T>>(
-    async (uid) => {
-      try {
-        return { ok: true, data: await action(uid) }
-      } catch (error) {
-        if (error instanceof QRQuotaError) {
-          return { ok: false, error: error.code, limit: error.limit }
-        }
-        throw error
-      }
-    },
-    { ok: false, error: 'failed' },
-  )
+  try {
+    const user = await getUserMe()
+    if (!user) return { ok: false, error: 'unauthorized' }
+    return { ok: true, data: await action(user.uid) }
+  } catch (error) {
+    if (error instanceof QRQuotaError) {
+      return { ok: false, error: error.code, limit: error.limit }
+    }
+    console.error(error)
+    return { ok: false, error: 'failed' }
+  }
 }
 
 export async function createDynamicQR(
   url: string,
-): Promise<QuotaResult<string>> {
-  return withQuota(async (uid) => (await createDynamicQRForUser(uid, url)).svg)
+): Promise<QuotaResult<{ alias: string; shortUrl: string }>> {
+  return withQuota(async (uid) => {
+    const { key } = await createDynamicQRForUser(uid, url)
+    // The same link the saved list shows, so both give the same code.
+    return { alias: key, shortUrl: getWorkerUrl(key) }
+  })
 }
 
 /** null means unlimited (or a failed lookup), as before. */

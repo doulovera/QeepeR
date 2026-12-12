@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from '@/i18n/provider'
 
 import { ChevronDown } from '@/components/icons/chevron-down'
 import { ExternalLink } from '@/components/icons/external-link'
 import { LogOut } from '@/components/icons/log-out'
+import { useSession } from '@/components/shared/session-provider'
 import { Button } from '@/components/ui/button'
-import { logInWithGoogle, logOut } from '@/data/services/auth-service'
+import { logOut } from '@/data/services/auth-service'
 import { cn } from '@/lib'
 import { USER_LINKS } from './nav'
 
@@ -115,11 +117,13 @@ function AccountMenu({ name }: { name: string }) {
 
 export function LoginHeader({ name }: Props) {
   const t = useTranslations()
+  const router = useRouter()
+  const { signIn, hasDraftRef } = useSession()
   const handleLogIn = async () => {
-    const response = await logInWithGoogle()
-    if (response) {
-      window.location.assign('/qr')
-    }
+    if ((await signIn()) !== 'ok') return
+    // Stay when leaving would lose what the visitor typed in the generator.
+    if (hasDraftRef.current) router.refresh()
+    else window.location.assign('/qr')
   }
 
   if (name) return <AccountMenu name={name} />

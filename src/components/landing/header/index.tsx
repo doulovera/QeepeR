@@ -1,13 +1,13 @@
-'use server'
-
 import { Logo } from '@/components/shared/logo'
-import { getUserMe } from '@/data/services/get-user-me-service'
+import type { getUserMe } from '@/data/services/get-user-me-service'
 import { LoginHeader } from './login'
 import { Nav } from './nav'
 
-export const Header = async () => {
-  const user = await getUserMe()
+type Props = {
+  user: Awaited<ReturnType<typeof getUserMe>>
+}
 
+export function Header({ user }: Props) {
   return (
     <header className="border-b-[3px] border-black bg-white">
       <div className="wrap flex h-[82px] items-center justify-between gap-4 max-[780px]:h-[66px]">

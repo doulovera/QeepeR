@@ -1,7 +1,16 @@
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth'
 import { auth } from '@/lib/firebase/client'
 
-export async function logInWithGoogle (): Promise<boolean> {
+export type LogInResult = 'ok' | 'cancelled' | 'failed'
+
+/** Codes for a popup that was closed, or replaced by a newer one. */
+const CANCELLED = [
+  'auth/popup-closed-by-user',
+  'auth/cancelled-popup-request',
+  'auth/user-cancelled',
+]
+
+export async function logInWithGoogle (): Promise<LogInResult> {
   try {
     const provider = new GoogleAuthProvider()
     const result = await signInWithPopup(auth, provider)
@@ -26,10 +35,13 @@ export async function logInWithGoogle (): Promise<boolean> {
       throw new Error(data.message)
     }
 
-    return data.success
+    return data.success ? 'ok' : 'failed'
   } catch (error) {
+    if (CANCELLED.includes((error as { code?: string }).code ?? '')) {
+      return 'cancelled'
+    }
     console.error(error)
-    return false
+    return 'failed'
   }
 }
 

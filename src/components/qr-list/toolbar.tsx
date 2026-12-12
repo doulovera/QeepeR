@@ -3,6 +3,7 @@ import { Grid } from '@/components/icons/grid'
 import { Rows } from '@/components/icons/rows'
 import { Search } from '@/components/icons/search'
 import { Sort } from '@/components/icons/sort'
+import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import type { MessageKey } from '@/i18n/messages'
 import { useTranslations } from '@/i18n/provider'
@@ -27,22 +28,12 @@ const LAYOUTS: { value: Layout; label: MessageKey; icon: typeof Grid }[] = [
 ]
 
 const panel =
-  'h-[51px] rounded-[10px] font-extrabold tracking-[-0.015em] shadow-[4px_4px_0_#000] max-[700px]:h-11 max-[700px]:rounded-base max-[700px]:text-sm max-[700px]:shadow-[3px_3px_0_#000] max-[380px]:text-[13px]'
+  'h-[51px] shadow-[4px_4px_0_#000] max-[700px]:h-11 max-[700px]:text-sm max-[700px]:shadow-[3px_3px_0_#000] max-[380px]:text-[13px]'
 
 const field = cn(
   panel,
-  'field-box flex items-center border-[3px] border-black bg-white max-[700px]:border-2',
+  'field-box flex items-center rounded-[10px] border-[3px] border-black bg-white font-extrabold tracking-[-0.015em] max-[700px]:rounded-base max-[700px]:border-2',
 )
-
-// Not on the fieldset itself: Chrome leaves a light seam between the box and
-// the hard shadow of a fieldset.
-const group = cn(panel, 'joined p-[3px] max-[700px]:p-0.5')
-
-const segment = (isActive: boolean) =>
-  cn(
-    'focus-inset grid h-full place-items-center first-of-type:rounded-l-[7px] last-of-type:rounded-r-[7px] max-[700px]:first-of-type:rounded-l-md max-[700px]:last-of-type:rounded-r-md',
-    isActive ? 'bg-main' : 'bg-white hover:bg-[#ffec9d]',
-  )
 
 type Props = {
   query: string
@@ -88,25 +79,16 @@ export function Toolbar({
         />
       </label>
 
-      <fieldset className="min-w-0 max-[700px]:order-1 max-[700px]:flex-[1_1_55%]">
-        <legend className="sr-only">{t('filterByStatus')}</legend>
-        <div className={group}>
-          {FILTERS.map((filter) => (
-            <button
-              key={filter}
-              type="button"
-              aria-pressed={status === filter}
-              onClick={() => onStatusChange(filter)}
-              className={cn(
-                segment(status === filter),
-                'px-[19px] max-[1160px]:px-3.5 max-[930px]:flex-1 max-[700px]:flex-auto max-[700px]:px-2 max-[380px]:px-[5px]',
-              )}
-            >
-              {t(filter)}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      <Segmented
+        compact
+        legend={t('filterByStatus')}
+        options={FILTERS.map((value) => ({ value, content: t(value) }))}
+        value={status}
+        onChange={onStatusChange}
+        className="min-w-0 max-[700px]:order-1 max-[700px]:flex-[1_1_55%]"
+        boxClassName={panel}
+        segmentClassName="px-[19px] max-[1160px]:px-3.5 max-[930px]:flex-1 max-[700px]:flex-auto max-[700px]:px-2 max-[380px]:px-[5px]"
+      />
 
       {/* The native select covers the whole control, invisibly. */}
       <div
@@ -133,27 +115,20 @@ export function Toolbar({
         </Select>
       </div>
 
-      <fieldset className="max-[700px]:order-1">
-        <legend className="sr-only">{t('layout')}</legend>
-        <div className={group}>
-          {LAYOUTS.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              aria-label={t(label)}
-              title={t(label)}
-              aria-pressed={layout === value}
-              onClick={() => onLayoutChange(value)}
-              className={cn(
-                segment(layout === value),
-                'w-[50px] max-[700px]:w-[42px] max-[380px]:w-9',
-              )}
-            >
-              <Icon className="size-[1.26em]" />
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      <Segmented
+        compact
+        legend={t('layout')}
+        options={LAYOUTS.map(({ value, label, icon: Icon }) => ({
+          value,
+          label: t(label),
+          content: <Icon className="size-[1.26em]" />,
+        }))}
+        value={layout}
+        onChange={onLayoutChange}
+        className="max-[700px]:order-1"
+        boxClassName={panel}
+        segmentClassName="w-[50px] max-[700px]:w-[42px] max-[380px]:w-9"
+      />
     </div>
   )
 }

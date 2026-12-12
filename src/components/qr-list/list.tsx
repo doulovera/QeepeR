@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { flushSync } from 'react-dom'
 
+import { CreatorDialog } from '@/components/creator/creator-dialog'
 import { Plus } from '@/components/icons/plus'
 import { Smile } from '@/components/illustrations/smile'
 import { Button } from '@/components/ui/button'
@@ -104,7 +105,6 @@ export function List({ list, activeLimit }: Props) {
     flushSync(() => setDialog(null))
     // The opener goes away with a deleted code, so move focus somewhere stable.
     if (message === 'toastDeleted') resultsRef.current?.focus()
-    if (message === 'toastCreated') clearFilters()
     setToast({ message })
     refresh()
   }
@@ -129,10 +129,11 @@ export function List({ list, activeLimit }: Props) {
     const onClose = () => setDialog(null)
     if (dialog.action === 'create') {
       return (
-        <UrlDialog
+        <CreatorDialog
           reachedLimit={reachedLimit}
           onClose={onClose}
-          onDone={handleDone}
+          // So the new code is in sight.
+          onCreated={clearFilters}
         />
       )
     }

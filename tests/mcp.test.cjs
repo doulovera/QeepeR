@@ -109,6 +109,7 @@ function qrFixture() {
   const worker = new Map()
   const state = {
     plan: 'free',
+    signedIn: true,
     failSave: false,
     failUpdate: false,
     failDisabled: false,
@@ -135,7 +136,7 @@ function qrFixture() {
     },
     '@/data/models/Users': { User: { getPlan: async () => state.plan } },
     '@/data/services/get-user-me-service': {
-      getUserMe: async () => ({ uid: 'alice' }),
+      getUserMe: async () => (state.signedIn ? { uid: 'alice' } : null),
     },
     '@/data/models/QRs': {
       QRs: {
@@ -557,13 +558,16 @@ test('MCP binds mutations to the authenticated account and reports readable quot
   assert.equal(f.worker.has(key), false)
 })
 
-test('web actions preserve SVG, list, boolean and quota-result contracts', async () => {
+test('web actions preserve short link, SVG, list, boolean and quota-result contracts', async () => {
   const f = qrFixture()
   const actions = f.load('@/data/actions/dynamic-code-actions')
   const created = await actions.createDynamicQR('https://new.example')
   assert.equal(created.ok, true)
-  assert.match(created.data, /<svg/)
   const list = await actions.listDynamicQRs()
+  assert.deepEqual(created.data, {
+    alias: list[0].alias,
+    shortUrl: list[0].shortUrl,
+  })
   assert.equal(list[0].destinationUrl, 'https://new.example')
   assert.equal(typeof list[0].createdAt, 'string')
   assert.match(list[0].svg, /<svg/)
@@ -590,6 +594,34 @@ test('web actions preserve SVG, list, boolean and quota-result contracts', async
     true,
   )
   assert.equal(await actions.deleteDynamicQR(list[0].alias), true)
+})
+
+test('web create action reports a missing session without creating a code', async () => {
+  const f = qrFixture()
+  const actions = f.load('@/data/actions/dynamic-code-actions')
+  f.state.signedIn = false
+  assert.deepEqual(await actions.createDynamicQR('https://new.example'), {
+    ok: false,
+    error: 'unauthorized',
+  })
+  assert.equal(f.records.size, 0)
+  assert.equal(f.worker.size, 0)
+})
+
+test('typed links become web URLs or are rejected', () => {
+  const { toWebUrl } = sourceLoader()('@/utils/to-web-url')
+  assert.equal(toWebUrl(' example.com/a?b=1 '), 'https://example.com/a?b=1')
+  assert.equal(toWebUrl('http://example.com'), 'http://example.com')
+  for (const value of ['', 'two words', 'a%20b', 'ftp://example.com']) {
+    assert.equal(toWebUrl(value), null)
+  }
+})
+
+test('short content keeps the same QR grid as the sample', () => {
+  const { generateQrSvg } = sourceLoader()('@/utils/generate-qr')
+  const grid = (content) => generateQrSvg(content).match(/viewBox="([^"]+)"/)[1]
+  assert.equal(grid('h'), '0 0 33 33')
+  assert.equal(grid('https://qr.doulo.dev'), '0 0 33 33')
 })
 
 test('unlimited plan usage returns JSON nulls for both limits', async () => {
