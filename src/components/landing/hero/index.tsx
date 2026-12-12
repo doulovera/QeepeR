@@ -7,6 +7,7 @@ import { Close } from '@/components/icons/close'
 import { Download } from '@/components/icons/download'
 import { Link } from '@/components/icons/link'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 import { useTranslations } from '@/i18n/provider'
 import { downloadPng, downloadSvg } from '@/utils/download-image'
 import { generateQrSvg } from '@/utils/generate-qr'
@@ -92,7 +93,7 @@ export function Hero() {
 
           <form noValidate onSubmit={handleSubmit} className="max-w-[510px]">
             <div className="relative">
-              <label className="flex h-[62px] items-center gap-3.5 rounded-[10px] border-[3px] border-black bg-white pl-[19px] text-[19px] outline-offset-4 outline-ring focus-within:outline focus-within:outline-[3px] max-[780px]:h-[54px] max-[780px]:gap-2.5 max-[780px]:pl-3.5 max-[780px]:text-[17px]">
+              <label className="field-box flex h-[62px] items-center gap-3.5 rounded-[10px] border-[3px] border-black bg-white pl-[19px] text-[19px] max-[780px]:h-[54px] max-[780px]:gap-2.5 max-[780px]:pl-3.5 max-[780px]:text-[17px]">
                 <Link className="size-[1.2em] shrink-0" />
                 <span className="sr-only">{t('content')}</span>
                 <input
@@ -106,7 +107,7 @@ export function Hero() {
                   aria-required="true"
                   aria-invalid={!!error}
                   aria-describedby="content-error"
-                  className={`h-full min-w-0 flex-1 text-ellipsis rounded-r-[7px] bg-transparent placeholder:text-[#65656e] focus:outline-none ${text ? 'pr-[49px]' : 'pr-3'}`}
+                  className={`h-full min-w-0 flex-1 text-ellipsis rounded-r-[7px] bg-transparent placeholder:text-[#65656e] ${text ? 'pr-[49px]' : 'pr-3'}`}
                 />
               </label>
               {text && (
@@ -128,7 +129,7 @@ export function Hero() {
               {error}
             </p>
 
-            <div className="mt-[17px] flex items-center gap-3.5 max-[780px]:mt-3.5 max-[780px]:gap-2.5">
+            <div className="mt-[17px] flex items-center gap-3.5 max-[780px]:mt-3.5 max-[780px]:gap-[13px]">
               <Button
                 type="submit"
                 variant="cta"
@@ -138,8 +139,8 @@ export function Hero() {
                 <Download />
                 {t('downloadQr')}
               </Button>
-              <div className="relative h-[62px] rounded-[10px] border-[3px] border-black bg-white text-[19px] shadow-[5px_5px_0_#000] max-[1020px]:text-lg max-[780px]:h-[54px] max-[780px]:text-[17px] max-[370px]:text-[15px]">
-                <select
+              <div className="field-box relative h-[62px] rounded-[10px] border-[3px] border-black bg-white text-[19px] shadow-[5px_5px_0_#000] max-[1020px]:text-lg max-[780px]:h-[54px] max-[780px]:text-[17px] max-[370px]:text-[15px]">
+                <Select
                   aria-label={t('downloadFormat')}
                   value={format}
                   onChange={(event) => setFormat(event.target.value as Format)}
@@ -148,7 +149,7 @@ export function Hero() {
                   {Object.keys(FORMATS).map((name) => (
                     <option key={name}>{name}</option>
                   ))}
-                </select>
+                </Select>
                 <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 max-[1020px]:right-2.5 max-[370px]:right-1.5" />
               </div>
             </div>

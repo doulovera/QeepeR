@@ -77,7 +77,7 @@ export function Item({ item, layout, paper, onAction }: Props) {
         type="button"
         aria-label={label('previewOf')}
         onClick={() => onAction('preview')}
-        className={cn('relative isolate', styles.qr)}
+        className={cn('relative isolate focus-visible:outline-none', styles.qr)}
       >
         <span
           className={cn(
@@ -86,7 +86,7 @@ export function Item({ item, layout, paper, onAction }: Props) {
           )}
         />
         <span
-          className="block size-full overflow-hidden rounded-[7px] border-2 border-black bg-white outline-2 outline-[#8152ff] hover:outline [&>svg]:size-full"
+          className="block size-full rounded-[7px] border-2 border-black bg-white outline-2 outline-[#8152ff] hover:outline [&>svg]:size-full [&>svg]:rounded-[5px] [:focus-visible>&]:outline [:focus-visible>&]:outline-[3px] [:focus-visible>&]:outline-ring"
           // biome-ignore lint/security/noDangerouslySetInnerHtml: our own QR SVG
           dangerouslySetInnerHTML={{ __html: svg }}
         />

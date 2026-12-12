@@ -86,6 +86,8 @@ const en = {
   faqFormatA:
     'Choose PNG for documents and screens. SVG stays sharp at any size, making it useful for posters, signs and packaging.',
   backToGenerator: 'Back to generator',
+  notFoundTitle: 'Page not found',
+  notFoundBody: 'This link is broken or the page has moved.',
   newQr: 'New QR code',
   activeUsage: '{count} of {limit} active codes',
   activeUsageUnlimited: '{count} active codes',
@@ -155,14 +157,17 @@ const en = {
   apiKeyCopied: 'Copied',
   apiKeyDismiss: 'Done',
   apiKeyRefresh: 'Refresh keys',
+  apiKeyYours: 'Your keys',
   apiKeyEmpty: 'No API keys yet.',
   apiKeyCreated: 'Created',
   apiKeyLastUsed: 'Last used',
   apiKeyNever: 'Never',
   apiKeyRevoke: 'Revoke',
   apiKeyRevoked: 'Revoked',
-  apiKeyConfirmRevoke:
-    'Revoke this API key? Clients using it will immediately lose access.',
+  apiKeyActive: 'Active',
+  apiKeyConfirmRevoke: 'Revoke this API key?',
+  apiKeyRevokeHelp: 'Clients using it will immediately lose access.',
+  apiKeyRevokeConfirm: 'Revoke key',
   apiKeyLimit:
     'You can have up to 10 active API keys. Revoke one to create another.',
   apiKeyInvalidName: 'Enter a key name between 1 and 80 characters.',
@@ -243,6 +248,8 @@ const es: Record<MessageKey, string> = {
   faqFormatA:
     'Elige PNG para documentos y pantallas. SVG se ve nítido en cualquier tamaño, ideal para afiches, letreros y empaques.',
   backToGenerator: 'Volver al generador',
+  notFoundTitle: 'Página no encontrada',
+  notFoundBody: 'El enlace no funciona o la página cambió de lugar.',
   newQr: 'Nuevo código QR',
   activeUsage: '{count} de {limit} códigos activos',
   activeUsageUnlimited: '{count} códigos activos',
@@ -312,14 +319,18 @@ const es: Record<MessageKey, string> = {
   apiKeyCopied: 'Copiada',
   apiKeyDismiss: 'Listo',
   apiKeyRefresh: 'Actualizar claves',
+  apiKeyYours: 'Tus claves',
   apiKeyEmpty: 'Aún no hay claves de API.',
   apiKeyCreated: 'Creada',
   apiKeyLastUsed: 'Último uso',
   apiKeyNever: 'Nunca',
   apiKeyRevoke: 'Revocar',
   apiKeyRevoked: 'Revocada',
-  apiKeyConfirmRevoke:
-    '¿Revocar esta clave de API? Los clientes que la usan perderán el acceso inmediatamente.',
+  apiKeyActive: 'Activa',
+  apiKeyConfirmRevoke: '¿Revocar esta clave de API?',
+  apiKeyRevokeHelp:
+    'Los clientes que la usan perderán el acceso inmediatamente.',
+  apiKeyRevokeConfirm: 'Revocar clave',
   apiKeyLimit:
     'Puedes tener hasta 10 claves de API activas. Revoca una para crear otra.',
   apiKeyInvalidName: 'Ingresa un nombre de entre 1 y 80 caracteres.',

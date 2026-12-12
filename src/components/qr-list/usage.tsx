@@ -34,10 +34,10 @@ export function Usage({ active, limit }: Props) {
         ) : (
           <span
             aria-hidden="true"
-            className="h-3.5 w-[131px] overflow-hidden rounded-[3px] border-2 border-black bg-white max-[700px]:h-[11px]"
+            className="h-3.5 w-[131px] rounded-[3px] border-2 border-black bg-white max-[700px]:h-[11px]"
           >
             <span
-              className="block h-full bg-[#946aff]"
+              className="block h-full rounded-[1px] bg-[#946aff]"
               style={{ width: `${Math.min(100, (active / limit) * 100)}%` }}
             />
           </span>

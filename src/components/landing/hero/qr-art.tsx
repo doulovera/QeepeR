@@ -28,7 +28,7 @@ export function QrArt({ svg, isSample }: Props) {
           role="img"
           aria-label={t(isSample ? 'sampleQr' : 'contentQr')}
           className={cn(
-            'aspect-square overflow-hidden bg-white [&>svg]:block [&>svg]:size-full',
+            'aspect-square bg-white [&>svg]:block [&>svg]:size-full [&>svg]:rounded-2xl max-[780px]:[&>svg]:rounded-[11px]',
             sheet,
             isSample && '-rotate-[5deg]',
           )}

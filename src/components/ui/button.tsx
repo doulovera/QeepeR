@@ -43,7 +43,7 @@ function Button({
     <Comp
       type={asChild ? undefined : type || 'button'}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap border-border font-extrabold tracking-[-0.015em] text-main-foreground transition-[background-color,box-shadow,transform] duration-100 enabled:active:translate-x-0.5 enabled:active:translate-y-0.5 enabled:active:shadow-[1px_1px_0_#000] disabled:cursor-not-allowed disabled:opacity-40 [&_svg:not([class*="size-"])]:size-[1.26em] [&_svg]:shrink-0',
+        'inline-flex items-center justify-center whitespace-nowrap border-border font-extrabold tracking-[-0.015em] text-main-foreground transition-[background-color,box-shadow,transform] duration-100 enabled:active:translate-x-0.5 enabled:active:translate-y-0.5 enabled:active:shadow-[1px_1px_0_#000] focus-visible:shadow-none disabled:cursor-not-allowed disabled:opacity-40 [&_svg:not([class*="size-"])]:size-[1.26em] [&_svg]:shrink-0',
         variants[variant],
         sizes[size],
         className,

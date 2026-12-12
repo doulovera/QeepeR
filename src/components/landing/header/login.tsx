@@ -17,7 +17,7 @@ type Props = {
 }
 
 const menuItem =
-  'flex w-full items-center gap-2 whitespace-nowrap px-4 py-3 text-left text-[15px] hover:bg-tint focus-visible:outline-offset-[-4px]'
+  'focus-inset flex w-full items-center gap-2 whitespace-nowrap bg-white px-4 py-3 text-left text-[15px] hover:bg-tint'
 
 function AccountMenu({ name }: { name: string }) {
   const t = useTranslations()
@@ -71,7 +71,7 @@ function AccountMenu({ name }: { name: string }) {
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
       >
-        <span className="max-w-32 truncate">{name.split(' ')[0]}</span>
+        <span className="max-w-32 truncate max-[380px]:max-w-[74px]">{name.split(' ')[0]}</span>
         <ChevronDown
           className={cn(
             'size-5 transition-transform motion-reduce:transition-none',
@@ -81,13 +81,13 @@ function AccountMenu({ name }: { name: string }) {
       </Button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full z-20 mt-3 min-w-44 divide-y-2 divide-black overflow-hidden rounded-[10px] border-[3px] border-black bg-white shadow-[5px_5px_0_#000]">
+        <div className="absolute right-0 top-full z-20 mt-3 joined min-w-44 flex-col rounded-[10px] p-[3px] shadow-[5px_5px_0_#000]">
           {USER_LINKS.map(({ href, label }) => (
             <Link
               key={href}
               href={href}
               onClick={() => setIsOpen(false)}
-              className={cn(menuItem, 'min-[701px]:hidden')}
+              className={cn(menuItem, 'first:rounded-t-[7px] min-[701px]:hidden')}
             >
               {t(label)}
             </Link>
@@ -95,11 +95,15 @@ function AccountMenu({ name }: { name: string }) {
           <Link
             href="/profile"
             onClick={() => setIsOpen(false)}
-            className={menuItem}
+            className={cn(menuItem, 'min-[701px]:rounded-t-[7px]')}
           >
             {t('profile')}
           </Link>
-          <button type="button" onClick={handleLogOut} className={menuItem}>
+          <button
+            type="button"
+            onClick={handleLogOut}
+            className={cn(menuItem, 'rounded-b-[7px]')}
+          >
             <LogOut className="size-5 shrink-0" />
             {t('logout')}
           </button>
