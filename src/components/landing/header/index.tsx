@@ -1,28 +1,21 @@
 'use server'
 
-import { Text } from '@/i18n/provider'
-
-import Link from 'next/link'
+import { Logo } from '@/components/shared/logo'
 import { getUserMe } from '@/data/services/get-user-me-service'
 import { LoginHeader } from './login'
+import { Nav } from './nav'
 
 export const Header = async () => {
   const user = await getUserMe()
 
   return (
-    <header className="w-full border-b-4 border-black bg-white px-4">
-      <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-3 py-4 sm:h-24 sm:flex-row sm:gap-0">
-        <h2 className="text-4xl font-black tracking-normal sm:text-5xl">
-          <Link href="/">QeepeR</Link>
-        </h2>
-        <nav className="flex w-full items-center justify-between gap-3 text-sm font-black sm:w-auto sm:gap-8 sm:text-lg">
-          <span
-            className={`font-bold ${!user ? 'opacity-70 cursor-not-allowed' : 'hover:underline'}`}
-          >
-            {user ? <Link href="/qr"><Text id="myQrCodes" /></Link> : <Text id="myQrCodes" />}
-          </span>
-          <LoginHeader name={user?.name ?? undefined} />
-        </nav>
+    <header className="border-b-[3px] border-black bg-white">
+      <div className="wrap flex h-[82px] items-center justify-between gap-4 max-[780px]:h-[66px]">
+        <Logo className="gap-[11px] text-[37px] max-[780px]:gap-[7px] max-[780px]:text-[28px]" />
+        <div className="flex items-center gap-9 font-extrabold max-[930px]:gap-[22px]">
+          <Nav isUserLogged={!!user} />
+          <LoginHeader name={user ? user.name || user.email : undefined} />
+        </div>
       </div>
     </header>
   )

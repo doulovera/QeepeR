@@ -1,52 +1,67 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
-import {
-  createApiKey,
-  listApiKeys,
-  revokeApiKey,
-} from '@/data/actions/api-key-actions'
-import type { ClientApiKey } from '@/data/models/IApiKey'
-import { useTranslations } from '@/i18n/provider'
-import type { MessageKey } from '@/i18n/messages'
-import { ClipboardCopy } from '@/components/icons/clipboard-copy'
+import { type FormEvent, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+
+import { Plug } from '@/components/icons/plug'
+import { Plus } from '@/components/icons/plus'
+import { LoadingDots } from '@/components/shared/loading-dots'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { createApiKey, listApiKeys } from '@/data/actions/api-key-actions'
+import type { ClientApiKey } from '@/data/models/IApiKey'
+import type { MessageKey } from '@/i18n/messages'
+import { useTranslations } from '@/i18n/provider'
+import { KeyItem } from './key-item'
+import { RevokeDialog } from './revoke-dialog'
+import { SecretCard } from './secret-card'
 
-export function ApiKeyManager({
-  initialKeys,
-  defaultOpen = false,
-}: { initialKeys: ClientApiKey[] | null; defaultOpen?: boolean }) {
+const empty =
+  'rounded-[14px] border-[3px] border-dashed border-black bg-white/80 px-5 py-9 text-center font-semibold'
+
+type Props = {
+  /** null when the keys could not be loaded */
+  initialKeys: ClientApiKey[] | null
+}
+
+export function ApiKeyManager({ initialKeys }: Props) {
   const t = useTranslations()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLElement>(null)
   const [keys, setKeys] = useState(initialKeys)
   const [name, setName] = useState('')
   const [secret, setSecret] = useState<{ id: string; value: string } | null>(
     null,
   )
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [revoking, setRevoking] = useState<ClientApiKey | null>(null)
+  const [pending, setPending] = useState<'create' | 'refresh' | null>(null)
+  const [createError, setCreateError] = useState<MessageKey | null>(null)
+  const [refreshError, setRefreshError] = useState(false)
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setPending(true)
-    setError('')
+    if (pending) return
+    if (!name.trim()) {
+      setCreateError('apiKeyInvalidName')
+      inputRef.current?.focus()
+      return
+    }
+
+    setPending('create')
+    setCreateError(null)
     try {
       const result = await createApiKey(name)
       if (!result.ok) {
-        setError(
-          t(
-            result.error === 'key_limit'
-              ? 'apiKeyLimit'
-              : result.error === 'invalid_name'
-                ? 'apiKeyInvalidName'
-                : 'apiKeyError',
-          ),
+        setCreateError(
+          result.error === 'key_limit'
+            ? 'apiKeyLimit'
+            : result.error === 'invalid_name'
+              ? 'apiKeyInvalidName'
+              : 'apiKeyError',
         )
         return
       }
       setSecret({ id: result.data.metadata.id, value: result.data.key })
-      setCopied(false)
       setName('')
       const listed = await listApiKeys()
       if (listed.ok) setKeys(listed.data)
@@ -55,264 +70,181 @@ export function ApiKeyManager({
           current ? [result.data.metadata, ...current] : null,
         )
     } catch {
-      setError(t('apiKeyError'))
+      setCreateError('apiKeyError')
     } finally {
-      setPending(false)
+      setPending(null)
     }
   }
 
   async function handleRefresh() {
-    setPending(true)
-    setError('')
+    if (pending) return
+    setPending('refresh')
+    setRefreshError(false)
     try {
       const result = await listApiKeys()
       if (result.ok) setKeys(result.data)
-      else setError(t('apiKeyError'))
+      else setRefreshError(true)
     } catch {
-      setError(t('apiKeyError'))
+      setRefreshError(true)
     } finally {
-      setPending(false)
+      setPending(null)
     }
   }
 
-  async function handleRevoke(id: string) {
-    if (!confirm(t('apiKeyConfirmRevoke'))) return
-    setPending(true)
-    setError('')
-    try {
-      const result = await revokeApiKey(id)
-      if (!result.ok) {
-        setError(t('apiKeyError'))
-        return
-      }
-      setKeys(
-        (current) =>
-          current?.map((key) =>
-            key.id === id
-              ? { ...key, revokedAt: new Date().toISOString() }
-              : key,
-          ) ?? null,
-      )
-      if (secret?.id === id) setSecret(null)
-    } catch {
-      setError(t('apiKeyError'))
-    } finally {
-      setPending(false)
-    }
-  }
-
-  async function handleCopy() {
-    if (!secret) return
-    try {
-      await navigator.clipboard.writeText(secret.value)
-      setCopied(true)
-    } catch {
-      setError(t('apiKeyCopyError'))
-    }
+  function handleRevoked(id: string) {
+    // Flushed so the dialog has already given focus back to its opener, which
+    // then goes away. Move focus somewhere stable.
+    flushSync(() => setRevoking(null))
+    listRef.current?.focus()
+    setKeys(
+      (current) =>
+        current?.map((key) =>
+          key.id === id ? { ...key, revokedAt: new Date().toISOString() } : key,
+        ) ?? null,
+    )
+    if (secret?.id === id) setSecret(null)
   }
 
   return (
-    <details
-      open={defaultOpen}
-      className="border-4 border-black bg-white p-5 shadow-[6px_6px_0_#000]"
-    >
-      <summary className="cursor-pointer text-xl font-black uppercase">
-        {t('apiKeys')}
-      </summary>
-      <p className="my-4 text-sm">{t('apiKeysHelp')}</p>
-      <form
-        onSubmit={handleCreate}
-        className="flex flex-col gap-3 sm:flex-row sm:items-end"
+    <>
+      <section
+        aria-labelledby="api-keys-title"
+        className="grid grid-cols-2 items-center gap-x-12 gap-y-6 rounded-[14px] border-[3px] border-black bg-blush p-[30px] shadow-[5px_5px_0_#000] max-[930px]:grid-cols-1 max-[700px]:rounded-xl max-[700px]:border-[2.5px] max-[700px]:p-[18px] max-[700px]:shadow-[4px_4px_0_#000]"
       >
-        <label className="flex-1 font-bold" htmlFor="api-key-name">
-          {t('apiKeyName')}
-          <Input
-            id="api-key-name"
-            className="mt-2 rounded-none"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t('apiKeyNamePlaceholder')}
-            maxLength={80}
-            required
-            disabled={pending}
-          />
-        </label>
-        <Button
-          type="submit"
-          className="rounded-none font-black"
-          disabled={pending || !name.trim()}
-        >
-          {t('apiKeyCreate')}
-        </Button>
-      </form>
-      {secret && (
-        <div
-          className="mt-5 border-2 border-dashed border-black bg-main/20 p-4"
-          aria-live="polite"
-        >
-          <p className="mb-3 font-bold">
-            {t('apiKeyCopyNow')}{' '}
-            <mark className="bg-yellow-300 px-1 font-black text-black box-decoration-clone">
-              {t('apiKeyShownOnce')}
-            </mark>
+        <div>
+          <h2
+            id="api-keys-title"
+            className="flex items-center gap-[17px] text-[clamp(30px,3.2vw,42px)] leading-none max-[700px]:gap-3.5"
+          >
+            <span className="grid size-[50px] shrink-0 -rotate-6 place-items-center rounded-[10px] border-[2.5px] border-black bg-white shadow-[3px_3px_0_#000] max-[700px]:size-[42px]">
+              <Plug className="size-[30px] max-[700px]:size-[25px]" />
+            </span>
+            {t('apiKeys')}
+          </h2>
+          <p className="mt-[18px] max-w-[560px] text-pretty text-[17px] leading-[1.45] max-[700px]:mt-4 max-[700px]:text-base">
+            {t('apiKeysHelp')}
           </p>
-          <code className="block break-all select-all text-sm">
-            {secret.value}
-          </code>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Button onClick={handleCopy}>
-              {t(copied ? 'apiKeyCopied' : 'apiKeyCopy')}
-            </Button>
-            <Button variant="neutral" onClick={() => setSecret(null)}>
-              {t('apiKeyDismiss')}
+        </div>
+
+        <form noValidate onSubmit={handleCreate}>
+          <label
+            htmlFor="api-key-name"
+            className="mb-2 block font-extrabold tracking-[-0.015em]"
+          >
+            {t('apiKeyName')}
+          </label>
+          <div className="flex gap-3.5 max-[700px]:flex-col">
+            <Input
+              ref={inputRef}
+              id="api-key-name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value)
+                setCreateError(null)
+              }}
+              placeholder={t('apiKeyNamePlaceholder')}
+              autoComplete="off"
+              maxLength={80}
+              readOnly={pending === 'create'}
+              aria-required="true"
+              aria-invalid={!!createError}
+              aria-describedby="api-key-error"
+              className="h-[51px] min-w-0 flex-1 rounded-[10px] border-[3px] px-4 font-semibold tracking-[-0.01em] placeholder:text-[#67646e] max-[700px]:h-[45px] max-[700px]:flex-none max-[700px]:rounded-base max-[700px]:border-2 max-[700px]:px-3"
+            />
+            <Button
+              type="submit"
+              variant="cta"
+              disabled={pending === 'refresh'}
+              aria-busy={pending === 'create'}
+            >
+              <Plus />
+              {t('apiKeyCreate')}
+              {pending === 'create' && <LoadingDots />}
             </Button>
           </div>
-          <ClientCommands apiKey={secret.value} />
+          <p
+            id="api-key-error"
+            role="alert"
+            className="text-[15px] font-bold text-[#930025] [&:not(:empty)]:pt-2.5"
+          >
+            {createError && t(createError)}
+          </p>
+        </form>
+      </section>
+
+      {secret && (
+        <SecretCard
+          // Remounts for each new key, so focus moves to it.
+          key={secret.id}
+          apiKey={secret.value}
+          onDismiss={() => {
+            setSecret(null)
+            listRef.current?.focus()
+          }}
+        />
+      )}
+
+      <section
+        ref={listRef}
+        tabIndex={-1}
+        aria-labelledby="your-api-keys-title"
+        aria-busy={pending !== null}
+        className="mb-14 mt-11 focus:outline-none max-[700px]:mb-10 max-[700px]:mt-8"
+      >
+        <div className="mb-[19px] flex items-center justify-between gap-4 max-[700px]:mb-4">
+          <h2
+            id="your-api-keys-title"
+            className="text-[33px] leading-none max-[700px]:text-[25px]"
+          >
+            {t('apiKeyYours')}
+          </h2>
+          <Button
+            variant="neutral"
+            size="sm"
+            disabled={pending === 'create'}
+            aria-busy={pending === 'refresh'}
+            onClick={handleRefresh}
+          >
+            {t('apiKeyRefresh')}
+            {pending === 'refresh' && <LoadingDots />}
+          </Button>
         </div>
-      )}
-      {error && (
-        <p className="mt-4 font-bold text-rose-700" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="my-5 flex justify-end">
-        <Button
-          variant="neutral"
-          size="sm"
-          disabled={pending}
-          onClick={handleRefresh}
+        <p
+          role="alert"
+          className="text-[15px] font-bold text-[#930025] [&:not(:empty)]:pb-4"
         >
-          {t('apiKeyRefresh')}
-        </Button>
-      </div>
-      {keys === null ? (
-        <p role="alert">{t('apiKeyLoadError')}</p>
-      ) : keys.length === 0 ? (
-        <p>{t('apiKeyEmpty')}</p>
-      ) : (
-        <ul className="flex flex-col gap-4">
-          {/* Active keys first; revoked ones sink to the bottom, dimmed. Stable sort keeps each group's order. */}
-          {[...keys]
-            .sort((a, b) => Number(!!a.revokedAt) - Number(!!b.revokedAt))
-            .map((key) => (
-              <li
-                key={key.id}
-                className={`flex flex-col justify-between gap-4 border-t-2 border-black pt-4 sm:flex-row sm:items-center ${key.revokedAt ? 'opacity-50' : ''}`}
-              >
-                <div className="min-w-0">
-                  <p className="break-words font-black">{key.name}</p>
-                  <code className="text-sm">{key.prefix}…</code>
-                  <p className="text-sm">
-                    {t('apiKeyCreated')}:{' '}
-                    <time dateTime={key.createdAt}>
-                      {key.createdAt.slice(0, 10)}
-                    </time>
-                  </p>
-                  <p className="text-sm">
-                    {t('apiKeyLastUsed')}:{' '}
-                    {key.lastUsedAt ? (
-                      <time dateTime={key.lastUsedAt}>
-                        {key.lastUsedAt.replace('T', ' ').slice(0, 16)} UTC
-                      </time>
-                    ) : (
-                      t('apiKeyNever')
-                    )}
-                  </p>
-                </div>
-                {key.revokedAt ? (
-                  <span className="font-bold">{t('apiKeyRevoked')}</span>
-                ) : (
-                  <Button
-                    variant="destructive"
-                    disabled={pending}
-                    onClick={() => handleRevoke(key.id)}
-                  >
-                    {t('apiKeyRevoke')}
-                  </Button>
-                )}
-              </li>
-            ))}
-        </ul>
-      )}
-    </details>
-  )
-}
-
-type ClientCommand = {
-  title: string
-  command: string
-  hint?: MessageKey
-}
-
-function getClientCommands(apiKey: string): ClientCommand[] {
-  const url = `${window.location.origin}/api/mcp`
-  return [
-    {
-      title: 'Claude Code',
-      command: `claude mcp add --transport http qeeper ${url} --header "Authorization: Bearer ${apiKey}"`,
-    },
-    {
-      title: 'Codex',
-      command: `export QEEPER_API_KEY="${apiKey}"\ncodex mcp add qeeper --url ${url} --bearer-token-env-var QEEPER_API_KEY`,
-      hint: 'apiKeyCodexHint',
-    },
-    {
-      // Hermes only takes the key interactively and stores it in ~/.hermes/.env.
-      title: 'Hermes',
-      command: `hermes mcp add qeeper --url ${url} --auth header`,
-      hint: 'apiKeyHermesHint',
-    },
-  ]
-}
-
-function ClientCommands({ apiKey }: { apiKey: string }) {
-  const t = useTranslations()
-  const [copied, setCopied] = useState<string | null>(null)
-  const [error, setError] = useState(false)
-
-  async function handleCopy({ title, command }: ClientCommand) {
-    try {
-      await navigator.clipboard.writeText(command)
-      setCopied(title)
-      setError(false)
-    } catch {
-      setError(true)
-    }
-  }
-
-  return (
-    <div className="mt-6 border-t-2 border-black pt-4">
-      <p className="mb-3 font-black uppercase">{t('apiKeyConnect')}</p>
-      <ol className="flex flex-col gap-4">
-        {getClientCommands(apiKey).map((item, i) => (
-          <li key={item.title}>
-            <p className="mb-1 text-xs font-black uppercase tracking-wide">
-              {i + 1}. {item.title}
-            </p>
-            <div className="flex items-stretch border-2 border-black bg-white">
-              <code className="min-w-0 flex-1 overflow-x-auto whitespace-pre p-3 text-xs select-all">
-                {item.command}
-              </code>
-              <button
-                type="button"
-                onClick={() => handleCopy(item)}
-                aria-label={`${t('apiKeyCommandCopy')}: ${item.title}`}
-                title={t('apiKeyCommandCopy')}
-                className="flex shrink-0 items-center gap-1 border-l-2 border-black px-3 text-xs font-black uppercase transition-colors hover:bg-main/20"
-              >
-                <ClipboardCopy className="size-4" />
-                {copied === item.title ? t('apiKeyCopied') : null}
-              </button>
-            </div>
-            {item.hint && <p className="mt-1 text-xs">{t(item.hint)}</p>}
-          </li>
-        ))}
-      </ol>
-      {error && (
-        <p className="mt-3 text-sm font-bold text-rose-700" role="alert">
-          {t('apiKeyCopyError')}
+          {refreshError && t('apiKeyError')}
         </p>
+        {keys === null ? (
+          <p role="alert" className={empty}>
+            {t('apiKeyLoadError')}
+          </p>
+        ) : keys.length === 0 ? (
+          <p className={empty}>{t('apiKeyEmpty')}</p>
+        ) : (
+          <ul className="grid gap-[18px] max-[700px]:gap-4">
+            {/* Active keys first; revoked ones sink to the bottom. Stable sort keeps each group's order. */}
+            {[...keys]
+              .sort((a, b) => Number(!!a.revokedAt) - Number(!!b.revokedAt))
+              .map((item) => (
+                <KeyItem
+                  key={item.id}
+                  item={item}
+                  disabled={pending !== null}
+                  onRevoke={() => setRevoking(item)}
+                />
+              ))}
+          </ul>
+        )}
+      </section>
+
+      {revoking && (
+        <RevokeDialog
+          item={revoking}
+          onClose={() => setRevoking(null)}
+          onRevoked={() => handleRevoked(revoking.id)}
+        />
       )}
-    </div>
+    </>
   )
 }

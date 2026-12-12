@@ -3,13 +3,13 @@
 @tailwind utilities;
 
 :root {
-  --background: oklch(92.13% 0.0388 282.36);
+  --background: #e8e2ff;
   --secondary-background: oklch(100% 0 0);
   --foreground: oklch(0% 0 0);
   --main-foreground: oklch(0% 0 0);
-  --main: oklch(66.34% 0.1806 277.2);
+  --main: #b79aff;
   --border: oklch(0% 0 0);
-  --ring: oklch(0% 0 0);
+  --ring: #5640dd;
   --overlay: oklch(0% 0 0 / 0.8);
   --shadow: 4px 4px 0px 0px var(--border);
   --chart-1: #7A83FF;
@@ -22,9 +22,9 @@
   --box-shadow-y: 4px;
   --reverse-box-shadow-x: -4px;
   --reverse-box-shadow-y: -4px;
-  --radius-base: 5px;
+  --radius-base: 8px;
   --font-weight-base: 500;
-  --font-weight-heading: 700;
+  --font-weight-heading: 800;
 }
 
 .dark {
@@ -62,6 +62,59 @@
   }
 
   h1, h2, h3, h4, h5, h6{
-    @apply font-heading;
+    @apply font-display font-heading tracking-[-0.045em];
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .wrap {
+    @apply mx-auto w-[88%] max-w-[1130px] max-[1160px]:w-[91%];
+  }
+
+  .dotted {
+    background: var(--background) radial-gradient(#c8bcea 1.2px, transparent 1.3px) center top / 22px 22px;
+  }
+
+  /* A box around a native field. It shows the focus ring for the field, and
+     like buttons, the ring takes the place of the hard shadow. */
+  .field-box:has(:focus-visible:not([data-pointer])) {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  .field-box :focus-visible {
+    outline: none;
+  }
+
+  /* Joined controls. The black behind them is their border and dividers, so
+     nothing has to be clipped to the rounded corners: clipping leaves light
+     gaps between the fill, the border and the hard shadow. Round the outer
+     corners of the children to match. */
+  .joined {
+    @apply flex gap-0.5 bg-black;
+  }
+
+  /* Inside joined controls there is no room for a ring around the element. */
+  .focus-inset {
+    position: relative;
+  }
+
+  .focus-inset:focus-visible {
+    outline: none;
+  }
+
+  .focus-inset:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border: 3px solid var(--ring);
+    border-radius: 5px;
+    pointer-events: none;
   }
 }

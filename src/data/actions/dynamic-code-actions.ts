@@ -72,7 +72,8 @@ export async function listDynamicQRs() {
           ...item,
           createdAt: transformTimestamp(item.createdAt),
           shortUrl,
-          svg: await generateQr(shortUrl),
+          // Full quiet zone, so previews and downloads scan reliably.
+          svg: await generateQr(shortUrl, { margin: 4 }),
         }
       }),
     )
