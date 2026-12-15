@@ -8,9 +8,7 @@ import {
   getActiveQrLimit,
   listDynamicQRs,
 } from '@/data/actions/dynamic-code-actions'
-import { Generate } from '@/components/landing/hero/generate'
 import { List } from '@/components/qr-list/list'
-import { Header } from '@/components/landing/header'
 
 export default async function Page() {
   const user = await getUserMe()
@@ -24,22 +22,19 @@ export default async function Page() {
     getActiveQrLimit(),
   ])
 
-  if (!list) {
-    return (
-      <div>
-        <Text id="listError" />
-      </div>
-    )
-  }
-
   return (
-    <main className="min-w-80 w-full flex-1 bg-[#b0f0da] px-4 pb-10">
-      <div className="w-full max-w-4xl mx-auto">
-        <h1 className="text-4xl font-semibold text-center py-10">
-          <Text id="qrList" />
-        </h1>
-        <Generate isUserLogged={!!user?.uid} defaultDynamicSwitch hideable />
-        <List list={list} activeLimit={activeLimit} />
+    <main className="dotted flex-1">
+      <div className="wrap">
+        {list ? (
+          <List list={list} activeLimit={activeLimit} />
+        ) : (
+          <p
+            role="alert"
+            className="my-14 rounded-[14px] border-[3px] border-dashed border-black bg-white/80 px-5 py-9 text-center font-semibold"
+          >
+            <Text id="listError" />
+          </p>
+        )}
       </div>
     </main>
   )

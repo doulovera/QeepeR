@@ -22,6 +22,13 @@ const config: Config = {
         border: 'var(--border)',
         overlay: 'var(--overlay)',
         ring: 'var(--ring)',
+        // Sticker sheet accents
+        tint: '#efe9ff',
+        sun: '#ffdf40',
+        blush: '#ffbde2',
+        mint: '#98efbb',
+        coral: '#ffafc4',
+        accent: '#7857ff',
         'chart-1': 'var(--chart-1)',
         'chart-2': 'var(--chart-2)',
         'chart-3': 'var(--chart-3)',
@@ -39,6 +46,10 @@ const config: Config = {
         base: {
           '400': '#1D1F27',
         },
+      },
+      fontFamily: {
+        sans: ['var(--font-dm-sans)', 'sans-serif'],
+        display: ['var(--font-bricolage)', 'sans-serif'],
       },
       borderRadius: {
         base: 'var(--radius-base)',

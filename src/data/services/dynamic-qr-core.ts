@@ -28,7 +28,7 @@ import {
 export type QuotaResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: QuotaError; limit: number }
-  | { ok: false; error: 'failed' }
+  | { ok: false; error: 'failed' | 'unauthorized' }
 
 /** Errors whose message is safe to show to API clients. */
 export class QRUserError extends Error {}

@@ -24,6 +24,34 @@ export async function generateQr(content: string, options?: QrOptions) {
   return qr.toString(content, { ...qrOptions(options), type: 'svg' })
 }
 
+/**
+ * The smallest grid (25 modules) for `generateQrSvg`. Without it, the squares of
+ * a preview change size after the first few characters.
+ */
+const MIN_VERSION = 2
+
+/**
+ * Synchronous variant for previews that follow the user's typing. Black on
+ * white with the 4-module quiet zone scanners expect. Throws when the content
+ * does not fit in a QR code.
+ */
+export function generateQrSvg(content: string) {
+  const margin = 4
+  const options = { errorCorrectionLevel: 'M' } as const
+  let code = qr.create(content, options)
+  if (code.version < MIN_VERSION) {
+    code = qr.create(content, { ...options, version: MIN_VERSION })
+  }
+  const { size, data } = code.modules
+  let path = ''
+  data.forEach((filled, i) => {
+    if (!filled) return
+    path += `M${(i % size) + margin} ${Math.floor(i / size) + margin}h1v1h-1z`
+  })
+  const side = size + margin * 2
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${side}v${side}H0z"/><path fill="#000" d="${path}"/></svg>`
+}
+
 /** A data URL keeps this utility usable by both browser and Node callers. */
 export async function generateQrPng(content: string, options?: QrOptions) {
   return qr.toDataURL(content, { ...qrOptions(options), type: 'image/png' })

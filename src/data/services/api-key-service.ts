@@ -12,7 +12,11 @@ const KEY_PATTERN = /^qk_live_[A-Za-z0-9_-]{43,128}$/
 
 export class ApiKeyError extends Error {
   constructor(
-    public readonly code: 'invalid_name' | 'key_limit' | 'not_found',
+    public readonly code:
+      | 'invalid_name'
+      | 'key_limit'
+      | 'not_found'
+      | 'not_revoked',
   ) {
     super(code)
   }
@@ -78,17 +82,34 @@ export async function listApiKeysForUser(uid: string) {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
+const isKeyId = (id: unknown): id is string =>
+  typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
+
 export async function revokeApiKeyForUser(uid: string, id: string) {
   if (!uid) throw new Error('Unauthorized')
-  if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) {
-    throw new ApiKeyError('not_found')
-  }
+  if (!isKeyId(id)) throw new ApiKeyError('not_found')
   await _db.runTransaction(async (transaction) => {
     const ref = collection().doc(id)
     const snapshot = await transaction.get(ref)
     const data = snapshot.data() as IApiKey | undefined
     if (!data || data.uid !== uid) throw new ApiKeyError('not_found')
     if (!data.revokedAt) transaction.update(ref, { revokedAt: Timestamp.now() })
+  })
+}
+
+/**
+ * Deletes a key the user already revoked, so it leaves their list. Active keys
+ * must be revoked first; foreign, missing and malformed ids look the same.
+ */
+export async function deleteRevokedApiKeyForUser(uid: string, id: string) {
+  if (!uid) throw new Error('Unauthorized')
+  if (!isKeyId(id)) throw new ApiKeyError('not_found')
+  await _db.runTransaction(async (transaction) => {
+    const ref = collection().doc(id)
+    const data = (await transaction.get(ref)).data() as IApiKey | undefined
+    if (!data || data.uid !== uid) throw new ApiKeyError('not_found')
+    if (!data.revokedAt) throw new ApiKeyError('not_revoked')
+    transaction.delete(ref)
   })
 }
 
