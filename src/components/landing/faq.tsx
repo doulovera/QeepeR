@@ -13,7 +13,9 @@ export function Faq() {
   return (
     <section id="faq" className="bg-background">
       <div className="wrap grid grid-cols-[1fr_2fr] pb-[76px] pt-[60px] max-[780px]:grid-cols-1 max-[780px]:pb-11 max-[780px]:pt-[38px]">
-        <h2 className="self-center pr-6 text-[clamp(37px,3.9vw,54px)] leading-none max-[780px]:mb-6 max-[780px]:text-[clamp(29px,6vw,39px)]">
+        {/* Anchored to the top, in line with the first question, so it stays put
+            while answers open and close. */}
+        <h2 className="self-start pr-6 pt-2.5 text-[clamp(37px,3.9vw,54px)] leading-none max-[780px]:mb-6 max-[780px]:pt-0 max-[780px]:text-[clamp(29px,6vw,39px)]">
           <Text id="faqTitle" />
         </h2>
         <div className="border-b-[3px] border-black">

@@ -93,6 +93,9 @@ const en = {
   featurePauseTitle: 'Pause a code',
   featurePauseBody:
     'Turn off a link when an offer ends. Switch it back on anytime.',
+  featureFindTitle: 'Find any code',
+  featureFindBody:
+    'Search your saved codes by URL, or show only active or disabled ones.',
   faqTitle: 'FAQ',
   faqAccountQ: 'Do I need an account?',
   faqAccountA:
@@ -189,6 +192,14 @@ const en = {
   apiKeyConfirmRevoke: 'Revoke this API key?',
   apiKeyRevokeHelp: 'Clients using it will immediately lose access.',
   apiKeyRevokeConfirm: 'Revoke key',
+  apiKeyRemove: 'Remove',
+  apiKeyConfirmRemove: 'Remove this revoked key?',
+  apiKeyRemoveHelp:
+    'It already has no access. Removing it deletes it from your list for good.',
+  apiKeyRemoveConfirm: 'Remove key',
+  apiKeyRemoved: 'Revoked key removed',
+  apiKeyRemoveActive:
+    'Only revoked keys can be removed. Refresh keys and try again.',
   apiKeyLimit:
     'You can have up to 10 active API keys. Revoke one to create another.',
   apiKeyInvalidName: 'Enter a key name between 1 and 80 characters.',
@@ -279,6 +290,9 @@ const es: Record<MessageKey, string> = {
   featurePauseTitle: 'Pausa un código',
   featurePauseBody:
     'Desactiva un enlace cuando termine una oferta. Vuelve a activarlo cuando quieras.',
+  featureFindTitle: 'Encuentra cualquier código',
+  featureFindBody:
+    'Busca tus códigos guardados por URL o muestra solo los activos o desactivados.',
   faqTitle: 'Preguntas frecuentes',
   faqAccountQ: '¿Necesito una cuenta?',
   faqAccountA:
@@ -376,6 +390,14 @@ const es: Record<MessageKey, string> = {
   apiKeyRevokeHelp:
     'Los clientes que la usan perderán el acceso inmediatamente.',
   apiKeyRevokeConfirm: 'Revocar clave',
+  apiKeyRemove: 'Quitar',
+  apiKeyConfirmRemove: '¿Quitar esta clave revocada?',
+  apiKeyRemoveHelp:
+    'Ya no tiene acceso. Al quitarla, se borra de tu lista para siempre.',
+  apiKeyRemoveConfirm: 'Quitar clave',
+  apiKeyRemoved: 'Clave revocada quitada',
+  apiKeyRemoveActive:
+    'Solo se pueden quitar claves revocadas. Actualiza las claves e inténtalo de nuevo.',
   apiKeyLimit:
     'Puedes tener hasta 10 claves de API activas. Revoca una para crear otra.',
   apiKeyInvalidName: 'Ingresa un nombre de entre 1 y 80 caracteres.',

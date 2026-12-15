@@ -1,3 +1,4 @@
+import { Delete } from '@/components/icons/delete'
 import { Key } from '@/components/icons/key'
 import { Button } from '@/components/ui/button'
 import type { ClientApiKey } from '@/data/models/IApiKey'
@@ -8,9 +9,14 @@ type Props = {
   item: ClientApiKey
   disabled: boolean
   onRevoke: () => void
+  /** Offered only once a key is revoked */
+  onRemove: () => void
 }
 
-export function KeyItem({ item, disabled, onRevoke }: Props) {
+const actionPlacement =
+  'justify-self-end max-[930px]:col-start-4 max-[930px]:row-span-2 max-[930px]:row-start-1 max-[700px]:col-start-3 max-[700px]:row-span-1 max-[700px]:row-start-3 max-[700px]:mt-1 max-[380px]:px-3'
+
+export function KeyItem({ item, disabled, onRevoke, onRemove }: Props) {
   const t = useTranslations()
   const isRevoked = !!item.revokedAt
 
@@ -19,7 +25,7 @@ export function KeyItem({ item, disabled, onRevoke }: Props) {
     // below 700px the status and the action get a row of their own.
     <li
       className={cn(
-        'group grid grid-cols-[62px_minmax(0,1fr)_264px_112px_104px] items-center gap-x-[26px] rounded-[15px] border-[3px] border-black px-[23px] py-[19px] font-semibold max-[1160px]:gap-x-5 max-[930px]:grid-cols-[62px_minmax(0,1fr)_110px_96px] max-[930px]:gap-y-2.5 max-[700px]:grid-cols-[50px_minmax(0,1fr)_auto] max-[700px]:gap-x-3.5 max-[700px]:rounded-xl max-[700px]:border-[2.5px] max-[700px]:p-[15px]',
+        'group grid grid-cols-[62px_minmax(0,1fr)_264px_112px_124px] items-center gap-x-[26px] rounded-[15px] border-[3px] border-black px-[23px] py-[19px] font-semibold max-[1160px]:gap-x-5 max-[930px]:grid-cols-[62px_minmax(0,1fr)_110px_124px] max-[930px]:gap-y-2.5 max-[700px]:grid-cols-[50px_minmax(0,1fr)_auto] max-[700px]:gap-x-3.5 max-[700px]:rounded-xl max-[700px]:border-[2.5px] max-[700px]:p-[15px]',
         isRevoked
           ? 'bg-[#f3efff] text-[#575260]'
           : 'bg-white shadow-[5px_5px_0_#000] max-[700px]:shadow-[4px_4px_0_#000]',
@@ -78,14 +84,28 @@ export function KeyItem({ item, disabled, onRevoke }: Props) {
         {t(isRevoked ? 'apiKeyRevoked' : 'apiKeyActive')}
       </span>
 
-      {!isRevoked && (
+      {isRevoked ? (
+        // White with a bin, unlike the coral Revoke on active keys. The action
+        // column fits it; the bin goes on the narrowest phones.
+        <Button
+          variant="neutral"
+          size="sm"
+          aria-label={`${t('apiKeyRemove')}: ${item.name}`}
+          disabled={disabled}
+          onClick={onRemove}
+          className={actionPlacement}
+        >
+          <Delete className="max-[380px]:hidden" />
+          {t('apiKeyRemove')}
+        </Button>
+      ) : (
         <Button
           variant="destructive"
           size="sm"
           aria-label={`${t('apiKeyRevoke')}: ${item.name}`}
           disabled={disabled}
           onClick={onRevoke}
-          className="justify-self-end max-[930px]:col-start-4 max-[930px]:row-span-2 max-[930px]:row-start-1 max-[700px]:col-start-3 max-[700px]:row-span-1 max-[700px]:row-start-3 max-[700px]:mt-1 max-[380px]:px-3"
+          className={actionPlacement}
         >
           {t('apiKeyRevoke')}
         </Button>

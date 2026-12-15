@@ -3,6 +3,7 @@
 import {
   ApiKeyError,
   createApiKeyForUser,
+  deleteRevokedApiKeyForUser,
   listApiKeysForUser,
   revokeApiKeyForUser,
 } from '@/data/services/api-key-service'
@@ -31,4 +32,8 @@ export async function listApiKeys() {
 
 export async function revokeApiKey(id: string) {
   return withUser((uid) => revokeApiKeyForUser(uid, id))
+}
+
+export async function removeRevokedApiKey(id: string) {
+  return withUser((uid) => deleteRevokedApiKeyForUser(uid, id))
 }

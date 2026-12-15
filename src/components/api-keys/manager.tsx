@@ -13,7 +13,7 @@ import type { ClientApiKey } from '@/data/models/IApiKey'
 import type { MessageKey } from '@/i18n/messages'
 import { useTranslations } from '@/i18n/provider'
 import { KeyItem } from './key-item'
-import { RevokeDialog } from './revoke-dialog'
+import { type KeyAction, KeyActionDialog } from './key-action-dialog'
 import { SecretCard } from './secret-card'
 
 const empty =
@@ -33,7 +33,11 @@ export function ApiKeyManager({ initialKeys }: Props) {
   const [secret, setSecret] = useState<{ id: string; value: string } | null>(
     null,
   )
-  const [revoking, setRevoking] = useState<ClientApiKey | null>(null)
+  const [confirming, setConfirming] = useState<{
+    item: ClientApiKey
+    action: KeyAction
+  } | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   const [pending, setPending] = useState<'create' | 'refresh' | null>(null)
   const [createError, setCreateError] = useState<MessageKey | null>(null)
   const [refreshError, setRefreshError] = useState(false)
@@ -91,17 +95,28 @@ export function ApiKeyManager({ initialKeys }: Props) {
     }
   }
 
-  function handleRevoked(id: string) {
+  function openDialog(item: ClientApiKey, action: KeyAction) {
+    // Cleared so a second removal is announced again.
+    setAnnouncement('')
+    setConfirming({ item, action })
+  }
+
+  function handleDone({
+    item: { id },
+    action,
+  }: { item: ClientApiKey; action: KeyAction }) {
     // Flushed so the dialog has already given focus back to its opener, which
     // then goes away. Move focus somewhere stable.
-    flushSync(() => setRevoking(null))
+    flushSync(() => setConfirming(null))
     listRef.current?.focus()
-    setKeys(
-      (current) =>
-        current?.map((key) =>
-          key.id === id ? { ...key, revokedAt: new Date().toISOString() } : key,
-        ) ?? null,
-    )
+    setKeys((current) => {
+      if (!current) return null
+      if (action === 'remove') return current.filter((key) => key.id !== id)
+      return current.map((key) =>
+        key.id === id ? { ...key, revokedAt: new Date().toISOString() } : key,
+      )
+    })
+    if (action === 'remove') setAnnouncement(t('apiKeyRemoved'))
     if (secret?.id === id) setSecret(null)
   }
 
@@ -231,18 +246,22 @@ export function ApiKeyManager({ initialKeys }: Props) {
                   key={item.id}
                   item={item}
                   disabled={pending !== null}
-                  onRevoke={() => setRevoking(item)}
+                  onRevoke={() => openDialog(item, 'revoke')}
+                  onRemove={() => openDialog(item, 'remove')}
                 />
               ))}
           </ul>
         )}
+        {/* Always mounted so screen readers announce each removal. */}
+        <output className="sr-only">{announcement}</output>
       </section>
 
-      {revoking && (
-        <RevokeDialog
-          item={revoking}
-          onClose={() => setRevoking(null)}
-          onRevoked={() => handleRevoked(revoking.id)}
+      {confirming && (
+        <KeyActionDialog
+          item={confirming.item}
+          action={confirming.action}
+          onClose={() => setConfirming(null)}
+          onDone={() => handleDone(confirming)}
         />
       )}
     </>

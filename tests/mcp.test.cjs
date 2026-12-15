@@ -43,6 +43,7 @@ function sourceLoader(mocks = {}) {
 
 function keyFixture() {
   const docs = new Map()
+  const lookups = []
   let writes = 0
   let queue = Promise.resolve()
   const snapshot = (id) => ({
@@ -53,6 +54,7 @@ function keyFixture() {
     collection(name) {
       return {
         doc(id) {
+          lookups.push(id)
           return {
             id: `${name}/${id}`,
             get: async () => snapshot(`${name}/${id}`),
@@ -88,6 +90,10 @@ function keyFixture() {
             writes++
             docs.set(ref.id, { ...docs.get(ref.id), ...data })
           },
+          delete(ref) {
+            writes++
+            docs.delete(ref.id)
+          },
         }),
       )
       queue = result.catch(() => {})
@@ -98,6 +104,7 @@ function keyFixture() {
   return {
     service: load('@/data/services/api-key-service'),
     docs,
+    lookups,
     writes: () => writes,
     load,
   }
@@ -277,6 +284,134 @@ test('last-used writes are throttled, and deferred touches cannot revive a revok
   assert.equal(f.writes(), writesBefore)
 })
 
+test('only the owner can remove a key, and only once it is revoked', async () => {
+  const f = keyFixture()
+  const revoked = await f.service.createApiKeyForUser('alice', 'old')
+  const active = await f.service.createApiKeyForUser('alice', 'live')
+  const foreign = await f.service.createApiKeyForUser('bob', 'bob old')
+  await f.service.revokeApiKeyForUser('alice', revoked.metadata.id)
+  await f.service.revokeApiKeyForUser('bob', foreign.metadata.id)
+  const before = JSON.stringify([...f.docs])
+  const writes = f.writes()
+
+  await assert.rejects(
+    f.service.deleteRevokedApiKeyForUser('alice', active.metadata.id),
+    /not_revoked/,
+  )
+  await assert.rejects(
+    f.service.deleteRevokedApiKeyForUser('alice', foreign.metadata.id),
+    /not_found/,
+  )
+  await assert.rejects(
+    f.service.deleteRevokedApiKeyForUser('bob', revoked.metadata.id),
+    /not_found/,
+  )
+  const lookupCount = f.lookups.length
+  for (const id of ['', 'id', '../users/alice', 'A'.repeat(64), null, 42])
+    await assert.rejects(
+      f.service.deleteRevokedApiKeyForUser('alice', id),
+      /not_found/,
+    )
+  assert.equal(f.lookups.length, lookupCount) // never reaches Firestore
+  await assert.rejects(
+    f.service.deleteRevokedApiKeyForUser('alice', 'f'.repeat(64)),
+    /not_found/,
+  )
+  await assert.rejects(
+    f.service.deleteRevokedApiKeyForUser('', revoked.metadata.id),
+    /Unauthorized/,
+  )
+  // Rejections write nothing, and the active key still works.
+  assert.equal(f.writes(), writes)
+  assert.equal(JSON.stringify([...f.docs]), before)
+  assert.equal((await f.service.resolveApiKey(active.key)).uid, 'alice')
+
+  await f.service.deleteRevokedApiKeyForUser('alice', revoked.metadata.id)
+  assert.equal(f.docs.has(`/apiKeys/${revoked.metadata.id}`), false)
+  assert.deepEqual(
+    (await f.service.listApiKeysForUser('alice')).map(({ id }) => id),
+    [active.metadata.id],
+  )
+  assert.equal((await f.service.listApiKeysForUser('bob')).length, 1)
+  // Removing it again finds nothing to remove.
+  await assert.rejects(
+    f.service.deleteRevokedApiKeyForUser('alice', revoked.metadata.id),
+    /not_found/,
+  )
+})
+
+test('a removed key never comes back through auth, revocation or last-used writes', async () => {
+  const f = keyFixture()
+  const { key, metadata } = await f.service.createApiKeyForUser('alice', 'old')
+  const doc = `/apiKeys/${metadata.id}`
+  f.docs.get(doc).lastUsedAt = Timestamp.fromMillis(Date.now() - 61_000)
+  const stale = await f.service.resolveApiKey(key)
+  await f.service.revokeApiKeyForUser('alice', metadata.id)
+  await f.service.deleteRevokedApiKeyForUser('alice', metadata.id)
+  const writes = f.writes()
+
+  assert.equal(await f.service.resolveApiKey(key), null)
+  await stale.touchLastUsed()
+  await assert.rejects(
+    f.service.revokeApiKeyForUser('alice', metadata.id),
+    /not_found/,
+  )
+  assert.equal(f.writes(), writes)
+  assert.equal(f.docs.has(doc), false)
+  assert.deepEqual(await f.service.listApiKeysForUser('alice'), [])
+})
+
+test('concurrent removals of one revoked key delete it exactly once', async () => {
+  const f = keyFixture()
+  const { metadata } = await f.service.createApiKeyForUser('alice', 'old')
+  await f.service.revokeApiKeyForUser('alice', metadata.id)
+  const writes = f.writes()
+  const results = await Promise.allSettled([
+    f.service.deleteRevokedApiKeyForUser('alice', metadata.id),
+    f.service.deleteRevokedApiKeyForUser('alice', metadata.id),
+  ])
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ['fulfilled', 'rejected'],
+  )
+  assert.equal(results[1].reason.code, 'not_found')
+  assert.equal(f.writes(), writes + 1)
+})
+
+test('remove action uses the signed-in account, never a caller-supplied one', async () => {
+  const calls = []
+  class ApiKeyError extends Error {
+    constructor(code) {
+      super(code)
+      this.code = code
+    }
+  }
+  const actions = sourceLoader({
+    '@/data/services/get-user-me-service': {
+      getUserMe: async () => ({ uid: 'alice' }),
+    },
+    '@/data/services/api-key-service': {
+      ApiKeyError,
+      async deleteRevokedApiKeyForUser(uid, id) {
+        calls.push([uid, id])
+        if (id === 'active') throw new ApiKeyError('not_revoked')
+      },
+    },
+  })('@/data/actions/api-key-actions')
+  assert.deepEqual(await actions.removeRevokedApiKey('old'), {
+    ok: true,
+    data: undefined,
+  })
+  assert.deepEqual(await actions.removeRevokedApiKey('active'), {
+    ok: false,
+    error: 'not_revoked',
+  })
+  assert.deepEqual(calls, [
+    ['alice', 'old'],
+    ['alice', 'active'],
+  ])
+})
+
 test('cookie actions reject anonymous key management', async () => {
   const actions = sourceLoader({
     '@/data/services/get-user-me-service': { getUserMe: async () => null },
@@ -286,6 +421,7 @@ test('cookie actions reject anonymous key management', async () => {
     actions.createApiKey('name'),
     actions.listApiKeys(),
     actions.revokeApiKey('id'),
+    actions.removeRevokedApiKey('id'),
   ])) {
     assert.deepEqual(result, { ok: false, error: 'unauthorized' })
   }
