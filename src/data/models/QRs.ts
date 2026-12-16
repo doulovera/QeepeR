@@ -41,6 +41,7 @@ export class QRs implements IQRs {
       userId: this.userId,
       disabled: this.disabled,
       views: this.views,
+      viewsEnabled: false,
       createdAt: this.createdAt,
     })
     batch.set(QRs.userLinksCollection(this.userId).doc(this.alias), {

@@ -7,6 +7,8 @@ type WranglerKV = {
 }
 
 export type WranglerEnv = {
+  TOKEN_KEY: string
+  VIEWS_URL: string
   FIREBASE_PROJECT_ID: string
   UPSTASH_REDIS_REST_URL: string
   UPSTASH_REDIS_REST_TOKEN: string

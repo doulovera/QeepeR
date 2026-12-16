@@ -45,41 +45,25 @@ export const del = async (c: { env: WranglerBindings }, key: string): Promise<bo
   return true
 }
 
-
-export const getViews = async (c: { env: WranglerBindings }, key: string): Promise<number | null> => {
+// Older links use a numeric value as both the opt-in and the starting count.
+// New counters live in Firestore so simultaneous visits cannot overwrite one another.
+export async function viewSetting(c: { env: WranglerBindings }, key: string) {
   const value = await db(c).get(VIEWS_PREFIX + key)
-
-  if (!value || value === 'null') {
-    return null
-  }
-
-  return parseInt(value)
+  const count = value && /^\d+$/.test(value) ? Number(value) : null
+  const legacyViews = Number.isSafeInteger(count) ? count : null
+  return { enabled: value === 'on' || legacyViews !== null, legacyViews }
 }
 
-export const incrementViews = async (c: { env: WranglerBindings }, key: string): Promise<number | null> => {
-  const views = await getViews(c, key)
-
-  const viewsKey = VIEWS_PREFIX + key
-  if (views === null) return views
-
-  const newViews = views ?? 1
-  await set(c, viewsKey, newViews.toString())
-
-  return newViews
-}
-
-export const toggleViews = async (c: { env: WranglerBindings }, key: string): Promise<number | null> => {
-  const viewsKey = VIEWS_PREFIX + key
-  
-  const views = await getViews(c, key)
-
-  // if it's null (disabled), set it to 0
-  if (views === null) {
-    await set(c, viewsKey, '0')
-    return 0
+export async function setViewSetting(
+  c: { env: WranglerBindings },
+  key: string,
+  enabled: boolean,
+  legacyViews?: number | null,
+) {
+  const previous = await viewSetting(c, key)
+  if (previous.enabled !== enabled) {
+    if (enabled) await db(c).put(VIEWS_PREFIX + key, String(legacyViews ?? 'on'))
+    else await db(c).delete(VIEWS_PREFIX + key)
   }
-
-  // if it's a number, set it to null
-  await set(c, viewsKey, 'null')
-  return null
+  return previous
 }

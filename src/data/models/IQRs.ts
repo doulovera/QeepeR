@@ -4,6 +4,7 @@ export interface IQRs {
   userId: string
   disabled: boolean
   views: number | null
+  viewsEnabled?: boolean
   createdAt: FirebaseFirestore.Timestamp
 }
 
@@ -11,4 +12,8 @@ export interface ClientIQRS extends Omit<IQRs, 'createdAt'> {
   createdAt: string
   shortUrl: string
   svg: string
+}
+
+export function visibleViews(qr: Pick<IQRs, 'views' | 'viewsEnabled'>) {
+  return qr.viewsEnabled === false ? null : qr.views ?? null
 }

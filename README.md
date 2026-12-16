@@ -34,6 +34,25 @@ Public Firebase web config, inlined into the browser bundle at build time:
   `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`,
   `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
 
+## Short-link views
+
+In **My QR codes → Manage QR code**, turn on **Count views** for each link
+you want to track. New links start with counting off. Each GET redirect counts
+once, including repeats. HEAD requests and QR previews do not count. Pausing
+a code or turning off counting preserves its total. Reload the dashboard to see
+new visits. The dashboard and MCP return `views: null` when counting is off.
+
+Deploy the app and configure the short-link Worker's `VIEWS_URL` with the
+trusted HTTPS URL of the app's `/api/views` endpoint before deploying the
+Worker. The Worker's existing `TOKEN_KEY` secret must match the app's
+`WORKER_TOKEN`. The endpoint receives the key and counter information only.
+Redirects continue if a background update fails, so those visits may be missed.
+
+The Worker checks `views:<key>` in KV before sending a request. A numeric
+legacy value seeds the Firestore count on the first tracked visit. The app
+updates the count in a transaction on the QR document. Changes to the KV
+setting can take time to propagate.
+
 ## Project layout
 
 - `src/routes`: pages and the `/api/mcp` server route

@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
 
 import { PLANS } from '@/constants/plans'
+import { visibleViews } from '@/data/models/IQRs'
 import { QRs } from '@/data/models/QRs'
 import { User } from '@/data/models/Users'
 import { generateQr } from '@/utils/generate-qr'
@@ -16,6 +17,7 @@ import {
 import {
   createWorkerQR,
   deleteWorkerQR,
+  setWorkerViewTracking,
   updateUrlWorkerQR,
 } from './qr-object-service'
 import {
@@ -131,6 +133,13 @@ export async function deleteDynamicQRForUser(uid: string, key: string) {
     if (removed === 'deleted') await createWorkerQR(qr.destinationUrl, { key })
     throw new QRUserError('Failed to delete QR')
   }
+  // Pausing also removes the redirect. Clear its separate opt-in only after
+  // permanent deletion commits, including for links that were already paused.
+  if (qr.viewsEnabled !== false) {
+    await setWorkerViewTracking(key, false).catch((error) => {
+      console.error('Failed to clear deleted QR view setting', error)
+    })
+  }
   return true
 }
 
@@ -190,6 +199,7 @@ export function qrDetails(qr: Awaited<ReturnType<typeof getOwnedQR>>) {
     shortUrl: getWorkerUrl(qr.alias),
     destinationUrl: qr.destinationUrl,
     disabled: qr.disabled,
+    views: visibleViews(qr),
     createdAt: qr.createdAt.toDate().toISOString(),
   }
 }
