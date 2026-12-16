@@ -1,5 +1,3 @@
-'use client'
-
 import { type FormEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -8,7 +6,7 @@ import { Plus } from '@/components/icons/plus'
 import { LoadingDots } from '@/components/shared/loading-dots'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { createApiKey, listApiKeys } from '@/data/actions/api-key-actions'
+import { createApiKey, listApiKeys } from '@/data/functions/api-key.functions'
 import type { ClientApiKey } from '@/data/models/IApiKey'
 import type { MessageKey } from '@/i18n/messages'
 import { useTranslations } from '@/i18n/provider'
@@ -54,7 +52,7 @@ export function ApiKeyManager({ initialKeys }: Props) {
     setPending('create')
     setCreateError(null)
     try {
-      const result = await createApiKey(name)
+      const result = await createApiKey({ data: name })
       if (!result.ok) {
         setCreateError(
           result.error === 'key_limit'

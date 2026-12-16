@@ -1,11 +1,7 @@
 import type { Config } from 'tailwindcss'
 
 const config: Config = {
-  content: [
-    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './src/components/**/*.{js,ts,jsx,tsx,mdx}',
-    './src/app/**/*.{js,ts,jsx,tsx,mdx}',
-  ],
+  content: ['./src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       backgroundImage: {
@@ -22,7 +18,6 @@ const config: Config = {
         border: 'var(--border)',
         overlay: 'var(--overlay)',
         ring: 'var(--ring)',
-        // Sticker sheet accents
         tint: '#efe9ff',
         sun: '#ffdf40',
         blush: '#ffbde2',

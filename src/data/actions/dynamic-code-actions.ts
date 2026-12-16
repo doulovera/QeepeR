@@ -1,6 +1,6 @@
-'use server'
+import '@tanstack/react-start/server-only'
 
-import { getUserMe } from '@/data/services/get-user-me-service'
+import type { ClientIQRS } from '@/data/models/IQRs'
 import {
   createDynamicQRForUser,
   deleteDynamicQRForUser,
@@ -12,15 +12,15 @@ import {
   type QuotaResult,
   updateDynamicQRUrlForUser,
 } from '@/data/services/dynamic-qr-core'
+import { getSessionUser } from '@/data/services/session-service'
 import { generateQr } from '@/utils/generate-qr'
 import { getWorkerUrl } from '@/utils/get-worker-url'
-import { transformTimestamp } from '@/utils/transform-timestamp'
 
 export type { QuotaResult } from '@/data/services/dynamic-qr-core'
 
 async function withUser<T>(action: (uid: string) => Promise<T>, fallback: T) {
   try {
-    const user = await getUserMe()
+    const user = await getSessionUser()
     if (!user) throw new Error('Unauthorized')
     return await action(user.uid)
   } catch (error) {
@@ -33,7 +33,7 @@ async function withQuota<T>(
   action: (uid: string) => Promise<T>,
 ): Promise<QuotaResult<T>> {
   try {
-    const user = await getUserMe()
+    const user = await getSessionUser()
     if (!user) return { ok: false, error: 'unauthorized' }
     return { ok: true, data: await action(user.uid) }
   } catch (error) {
@@ -45,41 +45,48 @@ async function withQuota<T>(
   }
 }
 
+async function listClientQrs(uid: string): Promise<ClientIQRS[]> {
+  const qrs = await listDynamicQRsForUser(uid)
+  return Promise.all(
+    qrs.map(async ({ createdAt, ...item }) => {
+      const shortUrl = getWorkerUrl(item.alias)
+      return {
+        ...item,
+        createdAt: createdAt?.toDate().toISOString() ?? '',
+        shortUrl,
+        svg: await generateQr(shortUrl, { margin: 4 }),
+      }
+    }),
+  )
+}
+
+const orNull = <T>(promise: Promise<T>) =>
+  promise.catch((error) => {
+    console.error(error)
+    return null
+  })
+
+export async function getQrDashboard() {
+  const user = await getSessionUser()
+  if (!user) return null
+  const [list, activeLimit] = await Promise.all([
+    orNull(listClientQrs(user.uid)),
+    orNull(getActiveQrLimitForUser(user.uid)),
+  ])
+  return { list, activeLimit }
+}
+
 export async function createDynamicQR(
   url: string,
 ): Promise<QuotaResult<{ alias: string; shortUrl: string }>> {
   return withQuota(async (uid) => {
     const { key } = await createDynamicQRForUser(uid, url)
-    // The same link the saved list shows, so both give the same code.
     return { alias: key, shortUrl: getWorkerUrl(key) }
   })
 }
 
-/** null means unlimited (or a failed lookup), as before. */
-export async function getActiveQrLimit() {
-  return withUser<number | null>(getActiveQrLimitForUser, null)
-}
-
 export async function updateUrlDynamicQR(key: string, url: string) {
   return withUser((uid) => updateDynamicQRUrlForUser(uid, key, url), false)
-}
-
-export async function listDynamicQRs() {
-  return withUser(async (uid) => {
-    const qrs = await listDynamicQRsForUser(uid)
-    return Promise.all(
-      qrs.map(async (item) => {
-        const shortUrl = getWorkerUrl(item.alias)
-        return {
-          ...item,
-          createdAt: transformTimestamp(item.createdAt),
-          shortUrl,
-          // Full quiet zone, so previews and downloads scan reliably.
-          svg: await generateQr(shortUrl, { margin: 4 }),
-        }
-      }),
-    )
-  }, null)
 }
 
 export async function deleteDynamicQR(key: string) {

@@ -1,4 +1,4 @@
-import 'server-only'
+import '@tanstack/react-start/server-only'
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -16,11 +16,7 @@ import {
   qrDetails,
   updateDynamicQRUrlForUser,
 } from '@/data/services/dynamic-qr-core'
-import {
-  generateQr,
-  generateQrPng,
-  getMinQrSize,
-} from '@/utils/generate-qr'
+import { generateQr, generateQrPng, getMinQrSize } from '@/utils/generate-qr'
 
 const keySchema = z
   .string()

@@ -1,4 +1,4 @@
-import 'server-only'
+import '@tanstack/react-start/server-only'
 
 import { PLANS } from '@/constants/plans'
 import { QRs } from '@/data/models/QRs'
@@ -58,7 +58,8 @@ function validateUrl(url: string) {
 export async function getOwnedQR(key: string, uid: string) {
   if (!uid || !key || key.includes('/')) throw new QRUserError('Unauthorized')
   const qr = await getOneQRInDB(key)
-  if (!qr || qr.userId !== uid) throw new QRUserError('QR not found or unauthorized')
+  if (!qr || qr.userId !== uid)
+    throw new QRUserError('QR not found or unauthorized')
   return qr
 }
 

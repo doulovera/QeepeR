@@ -1,24 +1,31 @@
+import '@tanstack/react-start/server-only'
+
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import { after } from 'next/server'
-import { createMcpServer } from '@/data/mcp/server'
+
 import { resolveApiKey } from '@/data/services/api-key-service'
+import { createMcpServer } from './server'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
+export type Defer = (task: () => Promise<void>) => void
 
-async function handleRequest(request: Request) {
-  const authorization = request.headers.get('authorization')
-  const key = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1]
+const NO_STORE = { 'Cache-Control': 'no-store' }
+
+const bearerToken = (request: Request) =>
+  request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]
+
+const isForeignOrigin = (request: Request) => {
+  const origin = request.headers.get('origin')
+  return !!origin && origin !== new URL(request.url).origin
+}
+
+export async function handleMcpRequest(request: Request, defer: Defer) {
+  const key = bearerToken(request)
   let identity: Awaited<ReturnType<typeof resolveApiKey>>
   try {
     identity = key ? await resolveApiKey(key) : null
   } catch {
     return Response.json(
       { error: 'Authentication service unavailable' },
-      {
-        status: 503,
-        headers: { 'Cache-Control': 'no-store' },
-      },
+      { status: 503, headers: NO_STORE },
     )
   }
 
@@ -28,22 +35,19 @@ async function handleRequest(request: Request) {
       {
         status: 401,
         headers: {
+          ...NO_STORE,
           'WWW-Authenticate': 'Bearer realm="qeeper", error="invalid_token"',
-          'Cache-Control': 'no-store',
         },
       },
     )
   }
 
-  // MCP requires rejecting foreign browser origins. CLI clients omit Origin.
-  const origin = request.headers.get('origin')
-  if (origin && origin !== new URL(request.url).origin) {
+  if (isForeignOrigin(request)) {
     return Response.json({ error: 'Origin not allowed' }, { status: 403 })
   }
 
-  after(identity.touchLastUsed)
+  defer(identity.touchLastUsed)
 
-  // Stateless JSON responses need no standalone SSE stream or session deletion.
   if (request.method !== 'POST') {
     return new Response(null, { status: 405, headers: { Allow: 'POST' } })
   }
@@ -60,9 +64,6 @@ async function handleRequest(request: Request) {
     response.headers.set('Cache-Control', 'no-store')
     return response
   } finally {
-    // JSON mode finishes tool execution before handleRequest resolves.
     await server.close()
   }
 }
-
-export { handleRequest as POST, handleRequest as GET, handleRequest as DELETE }

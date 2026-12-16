@@ -22,12 +22,7 @@ export function CreatorDialog({ reachedLimit, onClose, onCreated }: Props) {
   const sheet = 'rounded-[14px] border-[3px] shadow-[4px_4px_0_#000]'
 
   return (
-    <Dialog
-      wide
-      title={t('newQr')}
-      onClose={onClose}
-      busy={creator.isCreating}
-    >
+    <Dialog wide title={t('newQr')} onClose={onClose} busy={creator.isCreating}>
       <div className="grid grid-cols-[minmax(0,1fr)_212px] items-center gap-11 pr-3 max-[700px]:grid-cols-1 max-[700px]:gap-7 max-[700px]:pr-0">
         <CreatorForm isDialog creator={creator} />
         <div className="relative isolate mx-auto mb-4 w-full max-w-[200px]">

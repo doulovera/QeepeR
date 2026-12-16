@@ -1,26 +1,16 @@
-'use server'
+import { createFileRoute } from '@tanstack/react-router'
 
+import { List } from '@/components/qr-list/list'
+import { getQrDashboard } from '@/data/functions/qr.functions'
 import { Text } from '@/i18n/provider'
 
-import { redirect } from 'next/navigation'
-import { getUserMe } from '@/data/services/get-user-me-service'
-import {
-  getActiveQrLimit,
-  listDynamicQRs,
-} from '@/data/actions/dynamic-code-actions'
-import { List } from '@/components/qr-list/list'
+export const Route = createFileRoute('/qr')({
+  loader: () => getQrDashboard(),
+  component: QrPage,
+})
 
-export default async function Page() {
-  const user = await getUserMe()
-
-  if (!user) {
-    return redirect('/')
-  }
-
-  const [list, activeLimit] = await Promise.all([
-    listDynamicQRs(),
-    getActiveQrLimit(),
-  ])
+function QrPage() {
+  const { list, activeLimit } = Route.useLoaderData()
 
   return (
     <main className="dotted flex-1">

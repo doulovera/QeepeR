@@ -10,7 +10,7 @@ import {
   deleteDynamicQR,
   disableDynamicQR,
   enableDynamicQR,
-} from '@/data/actions/dynamic-code-actions'
+} from '@/data/functions/qr.functions'
 import type { ClientIQRS } from '@/data/models/IQRs'
 import type { MessageKey } from '@/i18n/messages'
 import { useTranslations } from '@/i18n/provider'
@@ -57,9 +57,10 @@ export function ManageDialog({ item, reachedLimit, onClose, onDone }: Props) {
   const url = <p className="text-[15px]">{displayUrl(item.destinationUrl)}</p>
 
   const run = async (chosen: Action) => {
-    if (chosen === 'delete') return deleteDynamicQR(item.alias)
-    if (chosen === 'disable') return disableDynamicQR(item.alias)
-    const result = await enableDynamicQR(item.alias)
+    const data = item.alias
+    if (chosen === 'delete') return deleteDynamicQR({ data })
+    if (chosen === 'disable') return disableDynamicQR({ data })
+    const result = await enableDynamicQR({ data })
     if (!result.ok && 'limit' in result) setLimit(result.limit)
     return result.ok
   }

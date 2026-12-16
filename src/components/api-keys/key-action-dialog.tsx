@@ -6,7 +6,7 @@ import { Dialog } from '@/components/ui/dialog'
 import {
   removeRevokedApiKey,
   revokeApiKey,
-} from '@/data/actions/api-key-actions'
+} from '@/data/functions/api-key.functions'
 import type { ClientApiKey } from '@/data/models/IApiKey'
 import type { MessageKey } from '@/i18n/messages'
 import { useTranslations } from '@/i18n/provider'
@@ -47,7 +47,7 @@ export function KeyActionDialog({ item, action, onClose, onDone }: Props) {
     setIsPending(true)
     setError(null)
     try {
-      const result = await run(item.id)
+      const result = await run({ data: item.id })
       // A key that is already gone needs no removing.
       if (result.ok || (action === 'remove' && result.error === 'not_found'))
         onDone()

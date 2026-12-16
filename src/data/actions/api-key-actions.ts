@@ -1,4 +1,4 @@
-'use server'
+import '@tanstack/react-start/server-only'
 
 import {
   ApiKeyError,
@@ -7,10 +7,10 @@ import {
   listApiKeysForUser,
   revokeApiKeyForUser,
 } from '@/data/services/api-key-service'
-import { getUserMe } from '@/data/services/get-user-me-service'
+import { getSessionUser } from '@/data/services/session-service'
 
 async function withUser<T>(action: (uid: string) => Promise<T>) {
-  const user = await getUserMe()
+  const user = await getSessionUser()
   if (!user) return { ok: false, error: 'unauthorized' } as const
   try {
     return { ok: true, data: await action(user.uid) } as const
@@ -20,6 +20,16 @@ async function withUser<T>(action: (uid: string) => Promise<T>) {
       error: error instanceof ApiKeyError ? error.code : 'failed',
     } as const
   }
+}
+
+export async function getProfile() {
+  const user = await getSessionUser()
+  if (!user) return null
+  const apiKeys = await listApiKeysForUser(user.uid).catch((error) => {
+    console.error(error)
+    return null
+  })
+  return { user, apiKeys }
 }
 
 export async function createApiKey(name: string) {

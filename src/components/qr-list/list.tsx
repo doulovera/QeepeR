@@ -1,6 +1,4 @@
-'use client'
-
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -97,7 +95,7 @@ export function List({ list, activeLimit }: Props) {
     setSort(null)
   }
 
-  const refresh = () => startRefresh(() => router.refresh())
+  const refresh = () => startRefresh(() => router.invalidate())
 
   /** Closes the dialog after a successful change and reloads the list. */
   const handleDone = (message: MessageKey) => {

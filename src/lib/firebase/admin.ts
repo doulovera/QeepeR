@@ -1,24 +1,17 @@
-'server-only'
+import '@tanstack/react-start/server-only'
 
-import { initializeApp, cert, getApps } from 'firebase-admin/app'
+import { cert, getApp, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 
-import { FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, FIREBASE_PROJECT_ID } from '@/constants/firebase'
+import { firebaseAdminEnv } from '@/lib/env'
 
 const APP_NAME = 'qeeper-firebase'
 
-export const firebaseApp = getApps().find((it) => it.name === APP_NAME) ||
-  initializeApp(
-    {
-      credential: cert({
-        projectId: FIREBASE_PROJECT_ID,
-        clientEmail: FIREBASE_CLIENT_EMAIL,
-        privateKey: FIREBASE_PRIVATE_KEY?.replaceAll('\\n', '\n'),
-      })
-    },
-    APP_NAME,
-  )
+function adminApp() {
+  if (getApps().some((app) => app.name === APP_NAME)) return getApp(APP_NAME)
+  return initializeApp({ credential: cert(firebaseAdminEnv()) }, APP_NAME)
+}
 
-export const _auth = getAuth(firebaseApp)
-export const _db = getFirestore(firebaseApp)
+export const adminAuth = () => getAuth(adminApp())
+export const adminDb = () => getFirestore(adminApp())

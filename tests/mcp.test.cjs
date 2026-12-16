@@ -6,13 +6,11 @@ const test = require('node:test')
 const ts = require('typescript')
 const { Timestamp } = require('firebase-admin/firestore')
 
-// Load the actual TypeScript in memory with infrastructure doubles. No Next
-// server, build artifacts, credentials, network calls or extra test deps needed.
 function sourceLoader(mocks = {}) {
   const cache = new Map()
   function load(name) {
     if (Object.hasOwn(mocks, name)) return mocks[name]
-    if (name === 'server-only') return {}
+    if (name === '@tanstack/react-start/server-only') return {}
     if (!name.startsWith('@/')) return require(name)
     const filename = path.join(__dirname, '../src', `${name.slice(2)}.ts`)
     if (cache.has(filename)) return cache.get(filename).exports
@@ -100,7 +98,7 @@ function keyFixture() {
       return result
     },
   }
-  const load = sourceLoader({ '@/lib/firebase/admin': { _db: db } })
+  const load = sourceLoader({ '@/lib/firebase/admin': { adminDb: () => db } })
   return {
     service: load('@/data/services/api-key-service'),
     docs,
@@ -142,8 +140,8 @@ function qrFixture() {
       getWorkerUrl: (key) => `https://qr.example/${key}`,
     },
     '@/data/models/Users': { User: { getPlan: async () => state.plan } },
-    '@/data/services/get-user-me-service': {
-      getUserMe: async () => (state.signedIn ? { uid: 'alice' } : null),
+    '@/data/services/session-service': {
+      getSessionUser: async () => (state.signedIn ? { uid: 'alice' } : null),
     },
     '@/data/models/QRs': {
       QRs: {
@@ -387,8 +385,8 @@ test('remove action uses the signed-in account, never a caller-supplied one', as
     }
   }
   const actions = sourceLoader({
-    '@/data/services/get-user-me-service': {
-      getUserMe: async () => ({ uid: 'alice' }),
+    '@/data/services/session-service': {
+      getSessionUser: async () => ({ uid: 'alice' }),
     },
     '@/data/services/api-key-service': {
       ApiKeyError,
@@ -414,7 +412,7 @@ test('remove action uses the signed-in account, never a caller-supplied one', as
 
 test('cookie actions reject anonymous key management', async () => {
   const actions = sourceLoader({
-    '@/data/services/get-user-me-service': { getUserMe: async () => null },
+    '@/data/services/session-service': { getSessionUser: async () => null },
     '@/data/services/api-key-service': {},
   })('@/data/actions/api-key-actions')
   for (const result of await Promise.all([
@@ -539,7 +537,7 @@ test('enable rollback removes a new link; quota rejection never touches worker',
 function routeFixture() {
   const f = qrFixture()
   const deferred = []
-  const route = sourceLoader({
+  const { handleMcpRequest } = sourceLoader({
     '@/data/mcp/server': f.load('@/data/mcp/server'),
     '@/data/services/api-key-service': {
       resolveApiKey: async (key) =>
@@ -547,15 +545,14 @@ function routeFixture() {
           ? { uid: 'alice', touchLastUsed: async () => {} }
           : null,
     },
-    'next/server': { after: (callback) => deferred.push(callback) },
-  })('@/app/api/mcp/route')
+  })('@/data/mcp/handler')
   async function request(
     method,
     params = {},
     headers = {},
     httpMethod = 'POST',
   ) {
-    return route.POST(
+    return handleMcpRequest(
       new Request('https://app.example/api/mcp', {
         method: httpMethod,
         headers: {
@@ -568,6 +565,7 @@ function routeFixture() {
           ? { body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }
           : {}),
       }),
+      (task) => deferred.push(task),
     )
   }
   async function call(name, args = {}) {
@@ -699,7 +697,7 @@ test('web actions preserve short link, SVG, list, boolean and quota-result contr
   const actions = f.load('@/data/actions/dynamic-code-actions')
   const created = await actions.createDynamicQR('https://new.example')
   assert.equal(created.ok, true)
-  const list = await actions.listDynamicQRs()
+  const { list, activeLimit } = await actions.getQrDashboard()
   assert.deepEqual(created.data, {
     alias: list[0].alias,
     shortUrl: list[0].shortUrl,
@@ -707,7 +705,7 @@ test('web actions preserve short link, SVG, list, boolean and quota-result contr
   assert.equal(list[0].destinationUrl, 'https://new.example')
   assert.equal(typeof list[0].createdAt, 'string')
   assert.match(list[0].svg, /<svg/)
-  assert.equal(await actions.getActiveQrLimit(), 5)
+  assert.equal(activeLimit, 5)
   assert.equal(await actions.disableDynamicQR(list[0].alias), true)
   f.state.quota = { ok: false, error: 'enabled_limit', limit: 5 }
   assert.deepEqual(await actions.enableDynamicQR(list[0].alias), {

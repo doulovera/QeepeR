@@ -1,5 +1,3 @@
-'use client'
-
 export function downloadSvg(name: string, svg: string) {
   try {
     const blob = new Blob([svg], { type: 'image/svg+xml' })

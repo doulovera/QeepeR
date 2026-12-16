@@ -1,99 +1,65 @@
+import '@tanstack/react-start/server-only'
+
+import type { IQRs } from '../models/IQRs'
 import { QRs } from '../models/QRs'
 
-export type QRDoc = {
-  destinationUrl: string
-  disabled: boolean
-  views: boolean
-  user: string
-  created: string
-}
-
-interface QRInfoCreation {
-  url: string
-  uid: string
-}
-export const addQR = async (key: string, qr: QRInfoCreation) => {
+export async function addQR(
+  key: string,
+  { url, uid }: { url: string; uid: string },
+) {
   try {
-    const { url, uid } = qr
-
-    if (!uid) {
-      throw new Error('Unauthorized')
-    }
-
+    if (!uid) throw new Error('Unauthorized')
     const link = new QRs(key, url, uid)
     await link.save()
-
     return link
   } catch (error) {
-    console.error('Error adding document: ', error)
+    console.error('Error adding QR:', error)
   }
 }
 
-export const getOneQRInDB = async (key: string) => {
+export async function getOneQRInDB(key: string) {
+  try {
+    return (await QRs.getByAlias(key)) ?? undefined
+  } catch (error) {
+    console.error('Error getting QR:', error)
+  }
+}
+
+export async function listUserQrs(uid: string) {
+  try {
+    return await QRs.getLinksByUser(uid)
+  } catch (error) {
+    console.error('Error listing QRs:', error)
+  }
+}
+
+async function changeExistingQR(
+  key: string,
+  label: string,
+  change: (qr: IQRs) => Promise<void>,
+) {
   try {
     const qr = await QRs.getByAlias(key)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
-
-    return qr
-  } catch (error) {
-    console.error('Error getting document: ', error)
-  }
-}
-
-export const listUserQrs = async (uid: string) => {
-  try {
-    const fetchedQrs = await QRs.getLinksByUser(uid)
-    return fetchedQrs
-  } catch (error) {
-    console.error('Error getting documents: ', error)
-  }
-}
-
-export const updateQRUrlInDB = async (key: string, url: string) => {
-  try {
-    const qr = await QRs.getByAlias(key)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
-
-    const link = new QRs(key, url, qr.userId)
-    await link.update({ destinationUrl: url })
-
+    if (!qr) throw new Error('QR code not found')
+    await change(qr)
     return true
   } catch (error) {
-    console.error('Error updating QR URL: ', error)
+    console.error(`Error ${label}:`, error)
     return false
   }
 }
 
-export const deleteQRInDB = async (key: string) => {
-  try {
-    const qr = await QRs.getByAlias(key)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
+export const updateQRUrlInDB = (key: string, url: string) =>
+  changeExistingQR(key, 'updating QR URL', (qr) =>
+    new QRs(key, url, qr.userId).update({ destinationUrl: url }),
+  )
 
-    await QRs.deleteByAlias(key, qr.userId)
-    return true
-  } catch (error) {
-    console.error('Error deleting QR code: ', error)
-    return false
-  }
-}
+export const deleteQRInDB = (key: string) =>
+  changeExistingQR(key, 'deleting QR', (qr) =>
+    QRs.deleteByAlias(key, qr.userId),
+  )
 
-export const updateDisableQRInDB = async (key: string, value: boolean) => {
-  try {
-    const qr = await QRs.getByAlias(key)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
-
-    await QRs.updateDisabledByAlias(key, value)
-    return true
-  } catch (error) {
-    console.error('Error disabling QR code: ', error)
-    return false
-  }
-}
+export const updateDisableQRInDB = (key: string, value: boolean) =>
+  changeExistingQR(key, 'disabling QR', () =>
+    QRs.updateDisabledByAlias(key, value),
+  )

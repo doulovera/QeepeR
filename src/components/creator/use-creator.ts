@@ -1,8 +1,8 @@
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 
 import { useSession } from '@/components/shared/session-provider'
-import { createDynamicQR } from '@/data/actions/dynamic-code-actions'
+import { createDynamicQR } from '@/data/functions/qr.functions'
 import type { MessageKey } from '@/i18n/messages'
 import { downloadPng, downloadSvg } from '@/utils/download-image'
 import { generateQrSvg } from '@/utils/generate-qr'
@@ -97,8 +97,6 @@ export function useCreator({
     setIsSigningIn(false)
     if (result === 'ok') {
       setNotice({ type: 'status', message: 'signedIn' })
-      // Updates the header and the page around the draft.
-      router.refresh()
     } else if (result === 'cancelled') {
       setNotice({ type: 'status', message: 'signInCancelled' })
     } else {
@@ -114,7 +112,7 @@ export function useCreator({
     setIsCreating(true)
     setNotice(null)
     try {
-      const result = await createDynamicQR(url)
+      const result = await createDynamicQR({ data: url })
       if (!result.ok) {
         if (result.error === 'unauthorized') endSession()
         setNotice({
@@ -127,7 +125,7 @@ export function useCreator({
       setCreated(result.data)
       setNotice({ type: 'status', message: 'toastCreated' })
       onCreated?.()
-      router.refresh()
+      await router.invalidate()
     } catch {
       setNotice({ type: 'error', message: 'createFailed' })
     } finally {
