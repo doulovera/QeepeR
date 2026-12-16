@@ -58,8 +58,7 @@ type Props = {
 export function Item({ item, layout, paper, onAction }: Props) {
   const t = useTranslations()
   const locale = useLocale()
-  const { destinationUrl, disabled, shortUrl, svg } = item
-  const views = item.views ?? 0
+  const { destinationUrl, disabled, shortUrl, svg, views } = item
   const styles = STYLES[layout]
   const url = displayUrl(destinationUrl)
   const label = (key: 'previewOf' | 'editOf' | 'downloadOf' | 'manageOf') =>
@@ -137,10 +136,16 @@ export function Item({ item, layout, paper, onAction }: Props) {
         </span>
         <span className="flex items-center gap-[5px] whitespace-nowrap text-[15px] tracking-[-0.025em] max-[700px]:text-[13px]">
           <Eye className="mr-[3px] size-[21px] shrink-0 max-[700px]:mr-px max-[700px]:size-[17px]" />
-          <strong className="text-lg font-[850] max-[700px]:text-sm">
-            {views.toLocaleString(locale)}
-          </strong>{' '}
-          {t(views === 1 ? 'viewCountOne' : 'viewCount')}
+          {views === null ? (
+            <span className="text-[#575260]">{t('viewsOff')}</span>
+          ) : (
+            <>
+              <strong className="text-lg font-[850] max-[700px]:text-sm">
+                {views.toLocaleString(locale)}
+              </strong>
+              {t(views === 1 ? 'viewCountOne' : 'viewCount')}
+            </>
+          )}
         </span>
       </div>
 

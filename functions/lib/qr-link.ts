@@ -28,12 +28,6 @@ export const getQrLink = async (c: { env: WranglerBindings }, key: string): Prom
   return qr
 }
 
-export const sumView = async (c: { env: WranglerBindings }, qrInfo: { key: string, qr: QrResponse }) => {
-  // search in KV for `views:${key}`
-  // if it doesn't exist, create it with value "null"
-  // if it does exist and it's not "null", increment the value by 1
-}
-
 export const deleteQrLink = async (c: { env: WranglerBindings }, key: string) => {
   const response = await db.del(c, key)
 
@@ -52,7 +46,28 @@ export const updateQrLink = async (c: { env: WranglerBindings }, key: string, ur
   return url
 }
 
-export const getQrViews = async (c: { env: WranglerBindings }, key: string): Promise<number | null> => {
-  const views = await db.getViews(c, key)
-  return views
+export async function getQrViews(
+  c: { env: WranglerBindings },
+  key: string,
+  record = false,
+): Promise<number | null> {
+  const { enabled, legacyViews } = await db.viewSetting(c, key)
+  if (!enabled) return null
+  if (!c.env.VIEWS_URL) {
+    if (!record) return legacyViews
+    throw new Error('Missing VIEWS_URL')
+  }
+
+  const response = await fetch(c.env.VIEWS_URL, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      Authorization: `Bearer ${c.env.TOKEN_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ key, record, legacyViews }),
+  })
+  if (!response.ok) throw new Error(`View request failed (${response.status})`)
+  const result: { views: number | null } = await response.json()
+  return result.views
 }

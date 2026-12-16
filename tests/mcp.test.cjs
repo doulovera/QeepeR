@@ -6,7 +6,7 @@ const test = require('node:test')
 const ts = require('typescript')
 const { Timestamp } = require('firebase-admin/firestore')
 
-function sourceLoader(mocks = {}) {
+function sourceLoader(mocks = {}, fetch = globalThis.fetch) {
   const cache = new Map()
   function load(name) {
     if (Object.hasOwn(mocks, name)) return mocks[name]
@@ -29,23 +29,25 @@ function sourceLoader(mocks = {}) {
             `@/${path.relative(path.join(__dirname, '../src'), path.resolve(path.dirname(filename), dependency))}`,
           )
         : load(dependency)
-    new Function('require', 'module', 'exports', code)(
+    new Function('require', 'module', 'exports', 'fetch', code)(
       localRequire,
       module,
       module.exports,
+      fetch,
     )
     return module.exports
   }
   return load
 }
 
-function keyFixture() {
+function firestoreFixture() {
   const docs = new Map()
   const lookups = []
   let writes = 0
   let queue = Promise.resolve()
   const snapshot = (id) => ({
     id: id.split('/').at(-1),
+    exists: docs.has(id),
     data: () => docs.get(id),
   })
   const db = {
@@ -98,14 +100,15 @@ function keyFixture() {
       return result
     },
   }
-  const load = sourceLoader({ '@/lib/firebase/admin': { adminDb: () => db } })
-  return {
-    service: load('@/data/services/api-key-service'),
-    docs,
-    lookups,
-    writes: () => writes,
-    load,
-  }
+  return { db, docs, lookups, writes: () => writes }
+}
+
+function keyFixture() {
+  const fixture = firestoreFixture()
+  const load = sourceLoader({
+    '@/lib/firebase/admin': { adminDb: () => fixture.db },
+  })
+  return { ...fixture, service: load('@/data/services/api-key-service'), load }
 }
 
 function qrFixture() {
@@ -202,6 +205,10 @@ function qrFixture() {
       deleteWorkerQR: async (key) => {
         events.push('worker-delete')
         return worker.delete(key) ? 'deleted' : 'missing'
+      },
+      setWorkerViewTracking: async (key, enabled) => {
+        events.push(enabled ? 'views-on' : 'views-off')
+        return { enabled: !enabled, legacyViews: null }
       },
       updateUrlWorkerQR: async (key, url) => {
         events.push('worker-url')
@@ -766,4 +773,197 @@ test('unlimited plan usage returns JSON nulls for both limits', async () => {
     enabled: null,
     total: null,
   })
+})
+
+// Exercise the real Worker routes, app callback and persistence logic together.
+// The fake Firestore serializes transactions and the fake KV only stores strings.
+function viewsFixture() {
+  const { db, docs, writes } = firestoreFixture()
+  const destination = 'https://destination.example'
+  const kv = new Map([['test', destination]])
+  const tasks = []
+  const events = []
+  const env = {
+    TOKEN_KEY: 'worker-token',
+    VIEWS_URL: 'https://app.example/api/views',
+    KV: {
+      get: async (key) => kv.get(key) ?? null,
+      put: async (key, value) => kv.set(key, value),
+      delete: async (key) => kv.delete(key),
+    },
+  }
+  const ctx = { waitUntil: (task) => tasks.push(task) }
+  const load = sourceLoader(
+    {
+      '@/lib/firebase/admin': { adminDb: () => db },
+      '@/lib/env': {
+        workerEnv: () => ({
+          url: 'https://worker.example',
+          token: env.TOKEN_KEY,
+        }),
+      },
+    },
+    async (url, init) => {
+      const request = new Request(url, init)
+      if (url === env.VIEWS_URL) {
+        events.push(JSON.parse(init.body))
+        return service.handleViewRequest(request)
+      }
+      assert.equal(new URL(url).origin, 'https://worker.example')
+      return worker.fetch(request, env, ctx)
+    },
+  )
+  const worker = load('@/../functions/index').default
+  const service = load('@/data/services/qr-views')
+  const qr = () => docs.get('/qrs/test')
+  docs.set('/qrs/test', {
+    userId: 'alice',
+    disabled: false,
+    views: null,
+    destinationUrl: destination,
+  })
+  return {
+    kv,
+    env,
+    events,
+    docs,
+    db,
+    writes,
+    qr,
+    service,
+    destination,
+    set: (enabled) => service.setViewTrackingForUser('alice', 'test', enabled),
+    request: (path, init) => worker.request(path, init, env, ctx),
+    flush: () => Promise.all(tasks.splice(0)),
+  }
+}
+
+test('only opted-in GET redirects count, including concurrent visits and zero', async () => {
+  const f = viewsFixture()
+  for (const value of [undefined, 'null', 'bad', '12bad', '-1']) {
+    if (value) f.kv.set('views:test', value)
+    const response = await f.request('/test')
+    assert.equal(response.status, 302)
+    assert.equal(response.headers.get('location'), f.destination)
+  }
+  await f.flush()
+  assert.equal(f.events.length, 0)
+  assert.equal(f.writes(), 0)
+
+  await f.set(true)
+  assert.equal(f.qr().views, 0)
+  assert.equal((await f.request('/test', { method: 'HEAD' })).status, 302)
+  assert.equal((await f.request('/missing')).status, 404)
+  assert.equal((await f.request('/views:test')).status, 404)
+  await f.flush()
+  assert.equal(f.events.length, 0)
+
+  await Promise.all(Array.from({ length: 8 }, () => f.request('/test')))
+  await f.flush()
+  assert.equal(f.qr().views, 8)
+  const info = await f.request('/code/test/info', {
+    headers: { Authorization: 'Bearer worker-token' },
+  })
+  assert.deepEqual((await info.json()).response, {
+    views: 8,
+    viewsDisabled: false,
+    destinationUrl: f.destination,
+  })
+  assert.equal(f.qr().views, 8)
+})
+
+test('legacy totals survive disabling tracking, pausing, and re-enabling', async () => {
+  const f = viewsFixture()
+  f.kv.set('views:test', '5')
+  await f.request('/test')
+  await f.flush()
+  assert.equal(f.qr().views, 6)
+  await f.set(false)
+  await f.request('/test')
+  await f.flush()
+  assert.equal(f.events.length, 1)
+  // A stale Worker can still see the old flag after an opt-out or pause.
+  f.kv.set('views:test', '5')
+  await f.request('/test')
+  await f.flush()
+  assert.equal(f.qr().views, 6)
+  await f.set(true)
+  f.qr().disabled = true
+  await f.request('/test')
+  await f.flush()
+  assert.equal(f.qr().views, 6)
+  f.qr().disabled = false
+  await f.request('/test')
+  await f.flush()
+  assert.equal(f.qr().views, 7)
+  f.docs.delete('/qrs/test')
+  await f.request('/test')
+  await f.flush()
+  assert.equal(f.qr(), undefined)
+})
+
+test('tracking requires ownership and authenticated Worker requests', async () => {
+  const f = viewsFixture()
+  await assert.rejects(
+    f.service.setViewTrackingForUser('bob', 'test', true),
+    /unauthorized/,
+  )
+  const response = await f.request('/code/test/views', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled: true }),
+  })
+  assert.equal(response.status, 401)
+  assert.equal(f.kv.has('views:test'), false)
+  for (const [token, key, status] of [
+    ['other-secret', 'test', 401],
+    ['worker-token', '../test', 400],
+  ]) {
+    const result = await f.service.handleViewRequest(
+      new Request(f.env.VIEWS_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ key, record: true, legacyViews: 0 }),
+      }),
+    )
+    assert.equal(result.status, status)
+  }
+  assert.equal(f.writes(), 0)
+})
+
+test('counter failures preserve redirects and failed setting changes roll back', async (t) => {
+  const f = viewsFixture()
+  f.db.runTransaction = async () => {
+    throw new Error('offline')
+  }
+  await assert.rejects(f.set(true), /offline/)
+  assert.equal(f.kv.has('views:test'), false)
+  f.kv.set('views:test', '0')
+  await assert.rejects(f.set(false), /offline/)
+  assert.equal(f.kv.get('views:test'), '0')
+  const log = t.mock.method(console, 'error', () => {})
+  const response = await f.request('/test')
+  assert.equal(response.headers.get('location'), f.destination)
+  await f.flush()
+  assert.equal(log.mock.callCount(), 1)
+  assert.equal(f.writes(), 0)
+})
+
+test('dashboard and MCP distinguish zero from off, and only deletion clears tracking', async () => {
+  const f = qrFixture()
+  const qr = f.qr('tracked')
+  const actions = f.load('@/data/actions/dynamic-code-actions')
+  for (const [views, viewsEnabled, expected] of [
+    [null, undefined, null],
+    [0, true, 0],
+    [7, false, null],
+    [7, true, 7],
+  ]) {
+    Object.assign(qr, { views, viewsEnabled })
+    assert.equal(f.core.qrDetails(qr).views, expected)
+    assert.equal((await actions.getQrDashboard()).list[0].views, expected)
+  }
+  await f.core.disableDynamicQRForUser('alice', qr.alias)
+  assert.equal(f.events.includes('views-off'), false)
+  await f.core.deleteDynamicQRForUser('alice', qr.alias)
+  assert.deepEqual(f.events.slice(-2), ['db-delete', 'views-off'])
 })

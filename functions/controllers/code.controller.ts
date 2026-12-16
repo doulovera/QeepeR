@@ -3,6 +3,7 @@ import type { HonoContext, QeeperCtx } from '../types'
 import { Hono } from 'hono'
 
 import { successPayload, errorPayload } from '../lib/response'
+import { setViewSetting } from '../lib/db'
 import ApplicationError from '../lib/error'
 import {
   deleteQrLink,
@@ -23,8 +24,29 @@ export default function genRoutes() {
   code.put('/:key/url', updateUrlDynamicQR)
   code.delete('/:key', deleteDynamicQR)
 
-  // update qr views status
-  // update qr disabled status (not implement yet)
+  // Paused links have no destination in KV, but can still be configured.
+  code.put('/:key/views', async (c) => {
+    const key = c.req.param('key')
+    const body = await c.req.json().catch(() => null)
+    if (
+      !/^[A-Za-z0-9_-]{1,128}$/.test(key) ||
+      typeof body?.enabled !== 'boolean'
+    ) {
+      return c.json({ error: 'Invalid view setting' }, 400)
+    }
+    const { enabled, legacyViews } = body
+    if (
+      legacyViews != null &&
+      (!Number.isSafeInteger(legacyViews) || legacyViews < 0)
+    ) {
+      return c.json({ error: 'Invalid view count' }, 400)
+    }
+    if (enabled && !c.env.VIEWS_URL) {
+      return c.json({ error: 'Views are unavailable' }, 503)
+    }
+    const previous = await setViewSetting(c, key, enabled, legacyViews)
+    return successPayload(c, { success: true, previous })
+  })
 
   return code
 }

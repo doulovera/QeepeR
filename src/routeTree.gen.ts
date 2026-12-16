@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as QrRouteImport } from './routes/qr'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiViewsRouteImport } from './routes/api/views'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
   path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiViewsRoute = ApiViewsRouteImport.update({
+  id: '/api/views',
+  path: '/api/views',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
   '/qr': typeof QrRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/views': typeof ApiViewsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
   '/qr': typeof QrRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/views': typeof ApiViewsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,14 @@ export interface FileRoutesById {
   '/profile': typeof ProfileRoute
   '/qr': typeof QrRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/views': typeof ApiViewsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/profile' | '/qr' | '/api/mcp'
+  fullPaths: '/' | '/profile' | '/qr' | '/api/mcp' | '/api/views'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/profile' | '/qr' | '/api/mcp'
-  id: '__root__' | '/' | '/profile' | '/qr' | '/api/mcp'
+  to: '/' | '/profile' | '/qr' | '/api/mcp' | '/api/views'
+  id: '__root__' | '/' | '/profile' | '/qr' | '/api/mcp' | '/api/views'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +76,7 @@ export interface RootRouteChildren {
   ProfileRoute: typeof ProfileRoute
   QrRoute: typeof QrRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiViewsRoute: typeof ApiViewsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +109,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/views': {
+      id: '/api/views'
+      path: '/api/views'
+      fullPath: '/api/views'
+      preLoaderRoute: typeof ApiViewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +124,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileRoute: ProfileRoute,
   QrRoute: QrRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiViewsRoute: ApiViewsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

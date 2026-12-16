@@ -61,3 +61,15 @@ export async function deleteWorkerQR(
     return null
   }
 }
+
+export async function setWorkerViewTracking(
+  key: string,
+  enabled: boolean,
+  legacyViews?: number | null,
+): Promise<{ enabled: boolean; legacyViews: number | null }> {
+  const result = await workerRequest('PUT', `/${key}/views`, {
+    enabled,
+    legacyViews,
+  })
+  return result.previous
+}
