@@ -14,6 +14,8 @@ const SESSION_DURATION_MS = 5 * 24 * 60 * 60 * 1000
 const ENDED_SESSION_CODES = [
   'auth/session-cookie-expired',
   'auth/session-cookie-revoked',
+  'auth/argument-error',
+  'auth/user-disabled',
 ]
 
 export type SessionUser = {

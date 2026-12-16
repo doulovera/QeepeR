@@ -12,5 +12,11 @@ export default defineConfig({
       'linux-samsung-laptop.tail4b0ff7.ts.net',
     ],
   },
-  plugins: [tanstackStart(), nitro(), viteReact()],
+  plugins: [
+    tanstackStart(),
+    nitro({
+      traceDeps: ['firebase-admin', '@google-cloud/firestore*', 'google-gax*'],
+    }),
+    viteReact(),
+  ],
 })
