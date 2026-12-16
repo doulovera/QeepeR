@@ -1,5 +1,4 @@
-import NextLink from 'next/link'
-import { usePathname } from 'next/navigation'
+import { Link as RouterLink, useLocation } from '@tanstack/react-router'
 import { useId } from 'react'
 
 import { ChevronDown } from '@/components/icons/chevron-down'
@@ -45,7 +44,7 @@ type Props = {
  */
 export function CreatorForm({ creator, isDialog = false, className }: Props) {
   const t = useTranslations()
-  const pathname = usePathname()
+  const pathname = useLocation({ select: (location) => location.pathname })
   const id = useId()
   const { inputRef, isCreating, mode, notice, shortUrl, step, text } = creator
   const { icon: StepIcon, label, variant } = STEPS[step]
@@ -219,12 +218,12 @@ export function CreatorForm({ creator, isDialog = false, className }: Props) {
           </button>
         )}
         {(shortUrl || notice?.limit !== undefined) && pathname !== '/qr' && (
-          <NextLink
-            href="/qr"
+          <RouterLink
+            to="/qr"
             className="font-extrabold underline underline-offset-4"
           >
             {t('myQrCodes')}
-          </NextLink>
+          </RouterLink>
         )}
       </div>
     </form>

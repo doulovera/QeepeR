@@ -1,51 +1,76 @@
-'use client'
-
+import { useRouter } from '@tanstack/react-router'
 import {
-  type MutableRefObject,
   type ReactNode,
+  type RefObject,
   createContext,
   useContext,
   useRef,
-  useState,
 } from 'react'
 
-import { type LogInResult, logInWithGoogle } from '@/data/services/auth-service'
+import {
+  signIn as createSession,
+  signOut,
+} from '@/data/functions/session.functions'
+import { getGoogleIdToken } from '@/lib/firebase/client'
+
+export type LogInResult = 'ok' | 'cancelled' | 'failed'
+
+const CANCELLED_CODES = [
+  'auth/popup-closed-by-user',
+  'auth/cancelled-popup-request',
+  'auth/user-cancelled',
+]
 
 type Session = {
   isSignedIn: boolean
-  /** Opens Google in a popup. The page never reloads, so drafts stay. */
   signIn: () => Promise<LogInResult>
-  /** Call when the server no longer accepts the session. */
-  endSession: () => void
-  /** Whether the page has something typed that leaving it would lose */
-  hasDraftRef: MutableRefObject<boolean>
+  logOut: () => Promise<boolean>
+  endSession: () => Promise<void>
+  hasDraftRef: RefObject<boolean>
 }
 
 const SessionContext = createContext<Session | null>(null)
 
 export function SessionProvider({
   children,
-  initialSignedIn,
+  isSignedIn,
 }: {
   children: ReactNode
-  initialSignedIn: boolean
+  isSignedIn: boolean
 }) {
+  const router = useRouter()
   const hasDraftRef = useRef(false)
-  // What happened here since the page loaded is newer than what it came with.
-  const [changed, setChanged] = useState<boolean | null>(null)
 
-  const signIn = async () => {
-    const result = await logInWithGoogle()
-    if (result === 'ok') setChanged(true)
-    return result
+  const signIn = async (): Promise<LogInResult> => {
+    try {
+      await createSession({ data: await getGoogleIdToken() })
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code ?? ''
+      if (CANCELLED_CODES.includes(code)) return 'cancelled'
+      console.error(error)
+      return 'failed'
+    }
+    await router.invalidate()
+    return 'ok'
+  }
+
+  const logOut = async () => {
+    try {
+      await signOut()
+    } catch {
+      return false
+    }
+    await router.invalidate()
+    return true
   }
 
   return (
     <SessionContext.Provider
       value={{
-        isSignedIn: changed ?? initialSignedIn,
+        isSignedIn,
         signIn,
-        endSession: () => setChanged(false),
+        logOut,
+        endSession: () => router.invalidate(),
         hasDraftRef,
       }}
     >

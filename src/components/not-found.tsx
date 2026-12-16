@@ -1,10 +1,10 @@
-import Link from 'next/link'
+import { Link } from '@tanstack/react-router'
 
 import { Smile } from '@/components/illustrations/smile'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/i18n/provider'
 
-export default function NotFound() {
+export function NotFound() {
   return (
     <main className="dotted grid flex-1 place-items-center">
       <div className="wrap flex flex-col items-center py-16 text-center">
@@ -15,13 +15,8 @@ export default function NotFound() {
         <p className="mb-8 mt-5 text-[19px] font-semibold leading-[1.4] tracking-[-0.022em] max-[700px]:text-[17px]">
           <Text id="notFoundBody" />
         </p>
-        <Button
-          asChild
-          variant="cta"
-          size="xl"
-          className="hover:bg-[#ffed7c]"
-        >
-          <Link href="/">
+        <Button asChild variant="cta" size="xl" className="hover:bg-[#ffed7c]">
+          <Link to="/">
             <Text id="backToGenerator" />
           </Link>
         </Button>

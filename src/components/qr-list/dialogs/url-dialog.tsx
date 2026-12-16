@@ -4,7 +4,7 @@ import { LoadingDots } from '@/components/shared/loading-dots'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { updateUrlDynamicQR } from '@/data/actions/dynamic-code-actions'
+import { updateUrlDynamicQR } from '@/data/functions/qr.functions'
 import type { ClientIQRS } from '@/data/models/IQRs'
 import type { MessageKey } from '@/i18n/messages'
 import { useTranslations } from '@/i18n/provider'
@@ -37,7 +37,8 @@ export function UrlDialog({ item, onClose, onDone }: Props) {
     setIsSaving(true)
     setError(null)
     try {
-      if (await updateUrlDynamicQR(item.alias, url)) onDone('toastUpdated')
+      if (await updateUrlDynamicQR({ data: { key: item.alias, url } }))
+        onDone('toastUpdated')
       else setError('updateFailed')
     } catch {
       setError('updateFailed')

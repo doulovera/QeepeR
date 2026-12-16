@@ -1,8 +1,8 @@
-import type { IQRs } from './IQRs'
+import { FieldPath, Timestamp } from 'firebase-admin/firestore'
 
-import { firestore } from 'firebase-admin'
-import { _db } from '@/lib/firebase/admin'
 import { QR_COLLECTION, USER_COLLECTION } from '@/constants/collections'
+import { adminDb } from '@/lib/firebase/admin'
+import type { IQRs } from './IQRs'
 
 const IN_QUERY_LIMIT = 30
 
@@ -20,53 +20,50 @@ export class QRs implements IQRs {
     this.userId = userId
     this.disabled = false
     this.views = null
-    this.createdAt = firestore.Timestamp.now()
+    this.createdAt = Timestamp.now()
   }
 
   static collection() {
-    return _db.collection(QR_COLLECTION)
+    return adminDb().collection(QR_COLLECTION)
+  }
+
+  static userLinksCollection(userId: string) {
+    return adminDb()
+      .collection(USER_COLLECTION)
+      .doc(userId)
+      .collection(QR_COLLECTION)
   }
 
   async save(): Promise<void> {
-    const batch = _db.batch()
-
-    const linkRef = QRs.collection().doc(this.alias)
-    batch.set(linkRef, {
+    const batch = adminDb().batch()
+    batch.set(QRs.collection().doc(this.alias), {
       destinationUrl: this.destinationUrl,
       userId: this.userId,
       disabled: this.disabled,
       views: this.views,
       createdAt: this.createdAt,
     })
-
-    const userLinkRef = QRs.userLinksCollection(this.userId).doc(this.alias)
-    batch.set(userLinkRef, { alias: this.alias })
-
+    batch.set(QRs.userLinksCollection(this.userId).doc(this.alias), {
+      alias: this.alias,
+    })
     await batch.commit()
   }
 
   async update(
     fields: Partial<Pick<IQRs, 'destinationUrl' | 'disabled' | 'views'>>,
   ): Promise<void> {
-    const linkRef = QRs.collection().doc(this.alias)
-    await linkRef.update(fields)
-  }
-
-  static userLinksCollection(userId: string) {
-    return _db.collection(USER_COLLECTION).doc(userId).collection(QR_COLLECTION)
+    await QRs.collection().doc(this.alias).update(fields)
   }
 
   static async getByAlias(alias: string): Promise<IQRs | null> {
     const doc = await QRs.collection().doc(alias).get()
-    /// @ts-ignore
     return doc.exists ? ({ alias: doc.id, ...doc.data() } as IQRs) : null
   }
 
   static async getLinksByUser(userId: string): Promise<IQRs[]> {
-    const userLinksSnapshot = await QRs.userLinksCollection(userId).get()
-    const aliases = userLinksSnapshot.docs.map((doc) => doc.id)
+    const userLinks = await QRs.userLinksCollection(userId).get()
+    const aliases = userLinks.docs.map((doc) => doc.id)
 
-    // Firestore `in` queries accept at most 30 values, so fetch in chunks.
     const chunks: string[][] = []
     for (let i = 0; i < aliases.length; i += IN_QUERY_LIMIT) {
       chunks.push(aliases.slice(i, i + IN_QUERY_LIMIT))
@@ -74,9 +71,7 @@ export class QRs implements IQRs {
 
     const snapshots = await Promise.all(
       chunks.map((chunk) =>
-        QRs.collection()
-          .where(firestore.FieldPath.documentId(), 'in', chunk)
-          .get(),
+        QRs.collection().where(FieldPath.documentId(), 'in', chunk).get(),
       ),
     )
     return snapshots.flatMap((snapshot) =>
@@ -93,14 +88,9 @@ export class QRs implements IQRs {
   }
 
   static async deleteByAlias(alias: string, userId: string): Promise<void> {
-    const batch = _db.batch()
-
-    const linkRef = QRs.collection().doc(alias)
-    batch.delete(linkRef)
-
-    const userLinkRef = QRs.userLinksCollection(userId).doc(alias)
-    batch.delete(userLinkRef)
-
+    const batch = adminDb().batch()
+    batch.delete(QRs.collection().doc(alias))
+    batch.delete(QRs.userLinksCollection(userId).doc(alias))
     await batch.commit()
   }
 
@@ -109,11 +99,9 @@ export class QRs implements IQRs {
     value: boolean,
   ): Promise<void> {
     const qr = await QRs.getByAlias(alias)
-    if (!qr) {
-      throw new Error('QR code not found')
-    }
-
-    const qrInstance = new QRs(alias, qr.destinationUrl, qr.userId)
-    await qrInstance.update({ disabled: value })
+    if (!qr) throw new Error('QR code not found')
+    await new QRs(alias, qr.destinationUrl, qr.userId).update({
+      disabled: value,
+    })
   }
 }

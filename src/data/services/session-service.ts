@@ -1,27 +1,68 @@
-'server-only'
+import '@tanstack/react-start/server-only'
 
-import { cookies } from 'next/headers'
+import {
+  deleteCookie,
+  getCookie,
+  setCookie,
+} from '@tanstack/react-start/server'
+
+import { isProduction } from '@/lib/env'
+import { adminAuth } from '@/lib/firebase/admin'
 
 const COOKIE_NAME = '__session'
+const SESSION_DURATION_MS = 5 * 24 * 60 * 60 * 1000
+const ENDED_SESSION_CODES = [
+  'auth/session-cookie-expired',
+  'auth/session-cookie-revoked',
+]
 
-export async function getSessionFromCookies() {
-  const cookieStore = await cookies()
-
-  return cookieStore.get(COOKIE_NAME)?.value
+export type SessionUser = {
+  uid: string
+  email?: string
+  name?: string
+  picture?: string
 }
 
-export async function createCookieSession(sessionCookie: string, expiresIn: number) {
-  const cookieStore = await cookies()
-
-  cookieStore.set(COOKIE_NAME, sessionCookie, {
-    maxAge: expiresIn / 1000, // maxAge is in seconds, expiresIn in ms
+const cookieOptions = () =>
+  ({
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: isProduction(),
+    sameSite: 'lax',
+    path: '/',
+  }) as const
+
+const errorCode = (error: unknown) =>
+  (error as { code?: string } | null)?.code ?? ''
+
+export async function createSession(idToken: string) {
+  const sessionCookie = await adminAuth().createSessionCookie(idToken, {
+    expiresIn: SESSION_DURATION_MS,
+  })
+  setCookie(COOKIE_NAME, sessionCookie, {
+    ...cookieOptions(),
+    maxAge: SESSION_DURATION_MS / 1000,
   })
 }
 
-export async function deleteCookieSession() {
-  const cookieStore = await cookies()
+export function endSession() {
+  deleteCookie(COOKIE_NAME, cookieOptions())
+}
 
-  cookieStore.set(COOKIE_NAME, '', { maxAge: 0 })
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const cookie = getCookie(COOKIE_NAME)
+  if (!cookie) return null
+
+  try {
+    const token = await adminAuth().verifySessionCookie(cookie, true)
+    return {
+      uid: token.uid,
+      email: token.email,
+      name: typeof token.name === 'string' ? token.name : undefined,
+      picture: token.picture,
+    }
+  } catch (error) {
+    if (ENDED_SESSION_CODES.includes(errorCode(error))) endSession()
+    else console.error(error)
+    return null
+  }
 }

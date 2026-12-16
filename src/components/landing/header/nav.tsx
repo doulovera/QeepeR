@@ -1,39 +1,36 @@
-'use client'
-
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { Link, useLocation } from '@tanstack/react-router'
 
 import type { MessageKey } from '@/i18n/messages'
 import { useTranslations } from '@/i18n/provider'
 
-type NavLink = { href: string; label: MessageKey }
+type NavLink = { to: '/' | '/qr'; hash?: string; label: MessageKey }
 
 const GUEST_LINKS: NavLink[] = [
-  { href: '/#features', label: 'dynamicQrs' },
-  { href: '/#faq', label: 'faq' },
+  { to: '/', hash: 'features', label: 'dynamicQrs' },
+  { to: '/', hash: 'faq', label: 'faq' },
 ]
 
-// Also listed in the account menu, where small screens can reach them.
 export const USER_LINKS: NavLink[] = [
-  { href: '/', label: 'generator' },
-  { href: '/qr', label: 'myQrCodes' },
+  { to: '/', label: 'generator' },
+  { to: '/qr', label: 'myQrCodes' },
 ]
 
 export function Nav({ isUserLogged }: { isUserLogged: boolean }) {
   const t = useTranslations()
-  const pathname = usePathname()
+  const pathname = useLocation({ select: (location) => location.pathname })
 
   return (
     <nav
       aria-label={t('mainNav')}
       className="flex items-center gap-9 max-[930px]:gap-[22px] max-[700px]:hidden"
     >
-      {(isUserLogged ? USER_LINKS : GUEST_LINKS).map(({ href, label }) => {
-        const isCurrent = pathname === href
+      {(isUserLogged ? USER_LINKS : GUEST_LINKS).map(({ to, hash, label }) => {
+        const isCurrent = !hash && pathname === to
         return (
           <Link
-            key={href}
-            href={href}
+            key={`${to}#${hash ?? ''}`}
+            to={to}
+            hash={hash}
             aria-current={isCurrent ? 'page' : undefined}
             className={
               isCurrent

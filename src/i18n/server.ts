@@ -1,17 +1,13 @@
-import 'server-only'
-import { cookies, headers } from 'next/headers'
-import { cache } from 'react'
+import '@tanstack/react-start/server-only'
+
+import { getCookie, getRequestHeader } from '@tanstack/react-start/server'
+
 import { LOCALE_COOKIE, resolveLocale } from './messages'
 
-export const getLocale = cache(async () => {
-  const [cookieStore, requestHeaders] = await Promise.all([
-    cookies(),
-    headers(),
-  ])
-  const language = requestHeaders
-    .get('accept-language')
+export function getRequestLocale() {
+  const language = getRequestHeader('accept-language')
     ?.split(',')[0]
     ?.split(';')[0]
     ?.trim()
-  return resolveLocale(cookieStore.get(LOCALE_COOKIE)?.value, language)
-})
+  return resolveLocale(getCookie(LOCALE_COOKIE), language)
+}

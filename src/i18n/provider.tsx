@@ -1,5 +1,3 @@
-'use client'
-
 import { createContext, useContext, useEffect, useState } from 'react'
 import {
   LOCALE_COOKIE,
@@ -55,7 +53,6 @@ export function useTranslations() {
   return (key: MessageKey) => messages[locale][key]
 }
 
-// Server components can render this client component without becoming client components.
 export function Text({ id }: { id: MessageKey }) {
   const t = useTranslations()
   return t(id)

@@ -1,7 +1,3 @@
-import { WORKER_BASE_URL } from "@/constants/app";
+import { workerEnv } from '@/lib/env'
 
-export function getWorkerUrl(urlPath: string) {
-  let base = WORKER_BASE_URL
-  if (!WORKER_BASE_URL) base = process.env.NEXT_PUBLIC_WORKER_URL
-  return `${base}/${urlPath || ''}`
-}
+export const getWorkerUrl = (key: string) => `${workerEnv().url}/${key}`

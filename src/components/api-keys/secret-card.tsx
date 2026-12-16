@@ -88,7 +88,9 @@ export function SecretCard({ apiKey, onDismiss }: Props) {
             title={isKey ? undefined : t(label)}
             className={cn(
               'focus-inset flex shrink-0 items-center gap-2 rounded-r-base px-3.5 text-[15px] font-extrabold tracking-[-0.015em]',
-              isKey ? 'bg-main hover:bg-[#c7b0ff]' : 'bg-tint hover:bg-[#ffec9d]',
+              isKey
+                ? 'bg-main hover:bg-[#c7b0ff]'
+                : 'bg-tint hover:bg-[#ffec9d]',
             )}
           >
             {isCopied ? (

@@ -1,10 +1,10 @@
-import 'server-only'
+import '@tanstack/react-start/server-only'
 
 import { createHash, randomBytes } from 'node:crypto'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { API_KEY_COLLECTION, USER_COLLECTION } from '@/constants/collections'
 import type { ClientApiKey, IApiKey } from '@/data/models/IApiKey'
-import { _db } from '@/lib/firebase/admin'
+import { adminDb } from '@/lib/firebase/admin'
 
 export const MAX_ACTIVE_API_KEYS = 10
 const LAST_USED_INTERVAL_MS = 60_000
@@ -22,7 +22,7 @@ export class ApiKeyError extends Error {
   }
 }
 
-const collection = () => _db.collection(API_KEY_COLLECTION)
+const collection = () => adminDb().collection(API_KEY_COLLECTION)
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex')
 
 function toClient(id: string, data: IApiKey): ClientApiKey {
@@ -54,9 +54,9 @@ export async function createApiKeyForUser(uid: string, name: string) {
     revokedAt: null,
   }
 
-  await _db.runTransaction(async (transaction) => {
+  await adminDb().runTransaction(async (transaction) => {
     // The user doc serializes concurrent creates even when the query is empty.
-    const userRef = _db.collection(USER_COLLECTION).doc(uid)
+    const userRef = adminDb().collection(USER_COLLECTION).doc(uid)
     await transaction.get(userRef)
     const keys = await transaction.get(collection().where('uid', '==', uid))
     const activeCount = keys.docs.filter((doc) => !doc.data().revokedAt).length
@@ -88,7 +88,7 @@ const isKeyId = (id: unknown): id is string =>
 export async function revokeApiKeyForUser(uid: string, id: string) {
   if (!uid) throw new Error('Unauthorized')
   if (!isKeyId(id)) throw new ApiKeyError('not_found')
-  await _db.runTransaction(async (transaction) => {
+  await adminDb().runTransaction(async (transaction) => {
     const ref = collection().doc(id)
     const snapshot = await transaction.get(ref)
     const data = snapshot.data() as IApiKey | undefined
@@ -104,7 +104,7 @@ export async function revokeApiKeyForUser(uid: string, id: string) {
 export async function deleteRevokedApiKeyForUser(uid: string, id: string) {
   if (!uid) throw new Error('Unauthorized')
   if (!isKeyId(id)) throw new ApiKeyError('not_found')
-  await _db.runTransaction(async (transaction) => {
+  await adminDb().runTransaction(async (transaction) => {
     const ref = collection().doc(id)
     const data = (await transaction.get(ref)).data() as IApiKey | undefined
     if (!data || data.uid !== uid) throw new ApiKeyError('not_found')
@@ -131,7 +131,7 @@ export async function resolveApiKey(key: string) {
       )
         return
       try {
-        await _db.runTransaction(async (transaction) => {
+        await adminDb().runTransaction(async (transaction) => {
           const current = (await transaction.get(ref)).data() as
             | IApiKey
             | undefined

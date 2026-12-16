@@ -1,22 +1,18 @@
-'use server'
+import { createFileRoute } from '@tanstack/react-router'
 
-import { Text } from '@/i18n/provider'
-
-import { redirect } from 'next/navigation'
-import { getUserMe } from '@/data/services/get-user-me-service'
 import { ApiKeyManager } from '@/components/api-keys/manager'
 import { NewQrButton } from '@/components/creator/new-qr-button'
 import { Smile } from '@/components/illustrations/smile'
-import { listApiKeys } from '@/data/actions/api-key-actions'
+import { getProfile } from '@/data/functions/api-key.functions'
+import { Text } from '@/i18n/provider'
 
-export default async function Page() {
-  const user = await getUserMe()
+export const Route = createFileRoute('/profile')({
+  loader: () => getProfile(),
+  component: ProfilePage,
+})
 
-  if (!user) {
-    return redirect('/')
-  }
-
-  const apiKeys = await listApiKeys()
+function ProfilePage() {
+  const { user, apiKeys } = Route.useLoaderData()
   const name = user.name || user.email
 
   return (
@@ -58,11 +54,7 @@ export default async function Page() {
           )}
           <NewQrButton className="shrink-0" />
         </div>
-        <ApiKeyManager
-          // Signing in again can switch accounts without leaving the page.
-          key={user.uid}
-          initialKeys={apiKeys.ok ? apiKeys.data : null}
-        />
+        <ApiKeyManager key={user.uid} initialKeys={apiKeys} />
       </div>
     </main>
   )

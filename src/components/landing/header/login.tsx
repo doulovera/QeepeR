@@ -1,16 +1,12 @@
-'use client'
-
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useTranslations } from '@/i18n/provider'
 
 import { ChevronDown } from '@/components/icons/chevron-down'
 import { ExternalLink } from '@/components/icons/external-link'
 import { LogOut } from '@/components/icons/log-out'
 import { useSession } from '@/components/shared/session-provider'
 import { Button } from '@/components/ui/button'
-import { logOut } from '@/data/services/auth-service'
+import { useTranslations } from '@/i18n/provider'
 import { cn } from '@/lib'
 import { USER_LINKS } from './nav'
 
@@ -23,6 +19,7 @@ const menuItem =
 
 function AccountMenu({ name }: { name: string }) {
   const t = useTranslations()
+  const { logOut } = useSession()
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -47,19 +44,15 @@ function AccountMenu({ name }: { name: string }) {
     }
   }, [isOpen])
 
-  const handleLogOut = async () => {
+  const handleLogOut = () => {
     setIsOpen(false)
-    const response = await logOut()
-    if (response) {
-      window.location.reload()
-    }
+    logOut()
   }
 
   return (
     <div
       ref={containerRef}
       className="relative"
-      // Tabbing past the last item closes the menu.
       onBlur={(e) => {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
           setIsOpen(false)
@@ -73,7 +66,9 @@ function AccountMenu({ name }: { name: string }) {
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
       >
-        <span className="max-w-32 truncate max-[380px]:max-w-[74px]">{name.split(' ')[0]}</span>
+        <span className="max-w-32 truncate max-[380px]:max-w-[74px]">
+          {name.split(' ')[0]}
+        </span>
         <ChevronDown
           className={cn(
             'size-5 transition-transform motion-reduce:transition-none',
@@ -84,18 +79,21 @@ function AccountMenu({ name }: { name: string }) {
 
       {isOpen && (
         <div className="absolute right-0 top-full z-20 mt-3 joined min-w-44 flex-col rounded-[10px] p-[3px] shadow-[5px_5px_0_#000]">
-          {USER_LINKS.map(({ href, label }) => (
+          {USER_LINKS.map(({ to, label }) => (
             <Link
-              key={href}
-              href={href}
+              key={to}
+              to={to}
               onClick={() => setIsOpen(false)}
-              className={cn(menuItem, 'first:rounded-t-[7px] min-[701px]:hidden')}
+              className={cn(
+                menuItem,
+                'first:rounded-t-[7px] min-[701px]:hidden',
+              )}
             >
               {t(label)}
             </Link>
           ))}
           <Link
-            href="/profile"
+            to="/profile"
             onClick={() => setIsOpen(false)}
             className={cn(menuItem, 'min-[701px]:rounded-t-[7px]')}
           >
@@ -117,13 +115,11 @@ function AccountMenu({ name }: { name: string }) {
 
 export function LoginHeader({ name }: Props) {
   const t = useTranslations()
-  const router = useRouter()
+  const navigate = useNavigate()
   const { signIn, hasDraftRef } = useSession()
   const handleLogIn = async () => {
-    if ((await signIn()) !== 'ok') return
-    // Stay when leaving would lose what the visitor typed in the generator.
-    if (hasDraftRef.current) router.refresh()
-    else window.location.assign('/qr')
+    if ((await signIn()) !== 'ok' || hasDraftRef.current) return
+    navigate({ to: '/qr' })
   }
 
   if (name) return <AccountMenu name={name} />

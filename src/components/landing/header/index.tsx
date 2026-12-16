@@ -1,10 +1,10 @@
 import { Logo } from '@/components/shared/logo'
-import type { getUserMe } from '@/data/services/get-user-me-service'
+import type { SessionUser } from '@/data/services/session-service'
 import { LoginHeader } from './login'
 import { Nav } from './nav'
 
 type Props = {
-  user: Awaited<ReturnType<typeof getUserMe>>
+  user: SessionUser | null
 }
 
 export function Header({ user }: Props) {

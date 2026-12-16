@@ -1,8 +1,13 @@
+@import '@fontsource-variable/dm-sans';
+@import '@fontsource-variable/bricolage-grotesque';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
+  --font-dm-sans: 'DM Sans Variable';
+  --font-bricolage: 'Bricolage Grotesque Variable';
   --background: #e8e2ff;
   --secondary-background: oklch(100% 0 0);
   --foreground: oklch(0% 0 0);
