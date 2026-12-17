@@ -1,40 +1,28 @@
-import type { HonoContext } from './types'
-
 import { Hono } from 'hono'
-import { cors } from 'hono/cors'
-
-import codeGenRoutes from './controllers/code.controller'
-
+import codeRoutes from './controllers/code.controller'
+import { readRedirect, requestViews, shouldCount } from './lib/qr-link'
 import { authMiddleware } from './middlewares/auth'
-
-import { getQrLink, getQrViews } from './lib/qr-link'
-
-import * as ROUTES from './constants/routes'
+import type { HonoContext } from './types'
 
 const app = new Hono<HonoContext>()
 
-app.use('*', cors())
-app.use(`${ROUTES.GENERATION}/*`, authMiddleware)
-
-app.route(ROUTES.GENERATION, codeGenRoutes())
-
-app.get('/', (c) => {
-  const LANDING_PAGE = 'https://qr.doulo.dev'
-  return c.redirect(LANDING_PAGE)
+app.use('*', async (c, next) => {
+  c.header('Cache-Control', 'no-store')
+  await next()
 })
+app.use('/code/*', authMiddleware)
+app.route('/code', codeRoutes)
+
+app.get('/', (c) => c.redirect('https://qr.doulo.dev'))
 
 app.get('/:key', async (c) => {
   const key = c.req.param('key')
-  if (!key || key.startsWith('views:'))
-    return c.json({ error: 'Not found' }, 404)
-
-  const qr = await getQrLink(c, key)
-  if (!qr) return c.json({ error: 'Not found' }, 404)
-  const redirect = c.redirect(qr)
-  // Hono also routes HEAD through GET. Only count actual GET redirects.
-  if (c.req.method === 'GET') {
+  const link = await readRedirect(c, key)
+  if (!link) return c.text('Link unavailable', 404)
+  const redirect = c.redirect(link.url, 302)
+  if (link.metadata?.viewsEnabled !== false && shouldCount(c)) {
     c.executionCtx.waitUntil(
-      getQrViews(c, key, true).catch((error) =>
+      requestViews(c, key, link.metadata, true).catch((error) =>
         console.error('View failed', error),
       ),
     )

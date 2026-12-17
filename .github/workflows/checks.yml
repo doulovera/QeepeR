@@ -1,0 +1,31 @@
+name: QeepeR checks
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Test concurrent visits with the Firestore emulator
+        env:
+          FIRESTORE_EMULATOR_JAR: ${{ runner.temp }}/firestore.jar
+        run: |
+          curl -fsSL --retry 3 https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.23.0.jar -o "$FIRESTORE_EMULATOR_JAR"
+          echo "05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a  $FIRESTORE_EMULATOR_JAR" | sha256sum --check
+          pnpm test:firestore

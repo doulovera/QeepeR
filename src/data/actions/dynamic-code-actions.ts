@@ -10,9 +10,9 @@ import {
   listDynamicQRsForUser,
   QRQuotaError,
   type QuotaResult,
+  setViewTrackingForUser,
   updateDynamicQRUrlForUser,
 } from '@/data/services/dynamic-qr-core'
-import { setViewTrackingForUser } from '@/data/services/qr-views'
 import { getSessionUser } from '@/data/services/session-service'
 import { generateQr } from '@/utils/generate-qr'
 import { getWorkerUrl } from '@/utils/get-worker-url'
