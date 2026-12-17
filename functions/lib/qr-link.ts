@@ -1,73 +1,93 @@
-import type { WranglerBindings } from '../types'
-import type { QrResponse } from './db'
+import {
+  aliasPattern,
+  destination,
+  type RedirectMetadata,
+} from '../../src/utils/short-link'
+import type { QeeperCtx } from '../types'
 
-import * as db from './db'
-import { getRandomString } from '../utils/get-random-string'
-
-export const generateQrLink = async (c: { env: WranglerBindings }, url: string, defaultKey?: string) => {
-  let key = defaultKey || undefined
-
-  if (!key) key = getRandomString()
-  // TODO: validate URL ALWAYS starts with `http://` or `https://`, it will throw an error otherwise
-  const response = await db.set(c, key, url)
-
-  if (!response) {
-    throw new Error('Failed to create QR link')
-  }
-
-  return key
+export async function readRedirect(c: QeeperCtx, key: string) {
+  if (!aliasPattern.test(key)) return null
+  const { value, metadata } =
+    await c.env.KV.getWithMetadata<RedirectMetadata>(key)
+  const url = destination(value, new URL(`/${key}`, c.req.url).href)
+  return url ? { url, metadata } : null
 }
 
-export const getQrLink = async (c: { env: WranglerBindings }, key: string): Promise<QrResponse | null> => {
-  const qr = await db.get(c, key)
-
-  if (!qr) {
-    return null
-  }
-
-  return qr
+// Only pre-migration links need the old second KV key.
+export async function legacyViews(c: QeeperCtx, key: string) {
+  const value = await c.env.KV.get(`views:${key}`)
+  if (value === 'on') return 0
+  const count = value && /^\d+$/.test(value) ? Number(value) : null
+  return Number.isSafeInteger(count) ? count : null
 }
 
-export const deleteQrLink = async (c: { env: WranglerBindings }, key: string) => {
-  const response = await db.del(c, key)
-
-  if (!response) {
-    throw new Error('Failed to delete QR link')
+// The callback carries the Worker credential. Reject insecure configuration
+// before accepting an opt-in or issuing any outbound request.
+export function callbackUrl(c: QeeperCtx) {
+  try {
+    const url = new URL(c.env.VIEWS_URL ?? '')
+    if (url.username || url.password) return null
+    if (
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' &&
+        ['localhost', '127.0.0.1'].includes(url.hostname))
+    ) {
+      return url.href
+    }
+  } catch {
+    // The callback is optional for redirect-only installations.
   }
+  return null
 }
 
-export const updateQrLink = async (c: { env: WranglerBindings }, key: string, url: string) => {  
-  const response = await db.set(c, key, url)
-
-  if (!response) {
-    throw new Error('Failed to update QR link')
-  }
-
-  return url
-}
-
-export async function getQrViews(
-  c: { env: WranglerBindings },
+export async function requestViews(
+  c: QeeperCtx,
   key: string,
-  record = false,
-): Promise<number | null> {
-  const { enabled, legacyViews } = await db.viewSetting(c, key)
-  if (!enabled) return null
-  if (!c.env.VIEWS_URL) {
-    if (!record) return legacyViews
-    throw new Error('Missing VIEWS_URL')
+  metadata: RedirectMetadata | null,
+  record: boolean,
+) {
+  const legacy =
+    metadata && metadata.version !== 'legacy' ? null : await legacyViews(c, key)
+  if (record && !metadata && legacy === null) return null
+  const url = callbackUrl(c)
+  if (!url) {
+    if (!record && !metadata?.viewsEnabled) return legacy
+    throw new Error('Invalid or missing VIEWS_URL')
   }
-
-  const response = await fetch(c.env.VIEWS_URL, {
+  const response = await fetch(url, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     headers: {
       Authorization: `Bearer ${c.env.TOKEN_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ key, record, legacyViews }),
+    body: JSON.stringify({
+      key,
+      record,
+      legacyViews: legacy,
+      version: metadata?.version,
+    }),
   })
   if (!response.ok) throw new Error(`View request failed (${response.status})`)
   const result: { views: number | null } = await response.json()
+  if (
+    result.views !== null &&
+    (!Number.isSafeInteger(result.views) || result.views < 0)
+  )
+    throw new Error('Invalid view count')
   return result.views
+}
+
+// CUBOT is an Android phone manufacturer.
+const previewAgent =
+  /(?<!\bcu)bot\b|crawler|spider|facebookexternalhit|whatsapp|slack-imgproxy|linkpreview|discordbot|telegrambot|skypeuripreview|preview\b|mastodon|viber|embedly|iframely|vkshare/i
+
+export function shouldCount(c: QeeperCtx) {
+  return (
+    c.req.method === 'GET' &&
+    !previewAgent.test(c.req.header('User-Agent') ?? '') &&
+    !['Sec-Purpose', 'Purpose', 'X-Purpose', 'X-Moz'].some((header) =>
+      /prefetch|prerender|preview/i.test(c.req.header(header) ?? ''),
+    )
+  )
 }

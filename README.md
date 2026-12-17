@@ -17,8 +17,8 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm dev`       | Dev server with SSR                   |
 | `pnpm build`     | Production build into `.output/`      |
 | `pnpm start`     | Serve the production build with Node  |
-| `pnpm typecheck` | TypeScript check                      |
-| `pnpm test`      | Auth, rollback and MCP protocol tests |
+| `pnpm typecheck` | App and Worker TypeScript check       |
+| `pnpm test`      | App, MCP and local Worker tests       |
 | `pnpm lint`      | Biome lint                            |
 
 ## Environment variables
@@ -37,21 +37,78 @@ Public Firebase web config, inlined into the browser bundle at build time:
 ## Short-link views
 
 In **My QR codes → Manage QR code**, turn on **Count views** for each link
-you want to track. New links start with counting off. Each GET redirect counts
-once, including repeats. HEAD requests and QR previews do not count. Pausing
-a code or turning off counting preserves its total. Reload the dashboard to see
-new visits. The dashboard and MCP return `views: null` when counting is off.
+you want to track. New links start with counting off. A view is an eligible
+GET redirect, including repeat visits. HEAD, prefetch and known preview agents
+are filtered on a best-effort basis. Scripts and clients without a user agent
+can still count. Opening the dashboard preview is free of
+side effects. Following its short link counts. Pausing a code or turning off
+counting preserves its total. Refresh to see new visits. Both MCP and the
+dashboard return `views: null` while counting is off.
 
-Deploy the app and configure the short-link Worker's `VIEWS_URL` with the
-trusted HTTPS URL of the app's `/api/views` endpoint before deploying the
-Worker. The Worker's existing `TOKEN_KEY` secret must match the app's
-`WORKER_TOKEN`. The endpoint receives the key and counter information only.
-Redirects continue if a background update fails, so those visits may be missed.
+### Deploying the short-link service
 
-The Worker checks `views:<key>` in KV before sending a request. A numeric
-legacy value seeds the Firestore count on the first tracked visit. The app
-updates the count in a transaction on the QR document. Changes to the KV
-setting can take time to propagate.
+Use the same environment for the app, Worker, KV namespace and Firestore.
+Give staging its own data and secrets. Keep `qrSync` and `qrs` server-only in
+Firestore rules. The app uses the default single-field index on `qrSync.uid`.
+
+The private Worker API changed. Coordinate both deployments in one release.
+Pause administrative edits while switching versions. Set the Worker's
+`VIEWS_URL` to the trusted HTTPS URL of the app's `/api/views` endpoint,
+bind the existing `KV` namespace, and set the Worker secret `TOKEN_KEY` to
+match the app's `WORKER_TOKEN`. Deploy the Worker, then the app. A Worker
+with missing callback configuration rejects enabling tracking. Set
+`WORKER_URL` to the short-link origin without a trailing slash.
+If a rollback is necessary, keep edits paused and roll back both services
+together. The previous Worker cannot reliably count migrated links. Check
+redirects and totals on a migrated link before reopening edits.
+
+The app reserves cryptographically random aliases and publishes the complete
+destination and tracking configuration via authenticated `PUT /code/:key/config`.
+This replaces the separate private create, URL and views writes. The Worker
+also provides `DELETE /code/:key`, `GET /code/:key/info` and an internal legacy
+counter lookup. Public URLs and existing printed codes stay the same.
+Redirects retain the destination's own query string and ignore parameters
+appended to the short URL. The dashboard and MCP reject new destinations
+that point to another alias on the configured short-link hostname. Existing
+chains and redirects through other hostnames can still loop.
+
+The Worker reads the destination and metadata together in one KV lookup.
+Existing plain URL entries still redirect. On the first owner list, detail read
+or edit, the app upgrades legacy entries and imports numeric `views:<key>`
+values if Firestore has no count or explicit setting. Firestore wins on
+disagreement. Keep legacy keys during migration.
+
+Firestore holds the last committed state. A temporary `qrSync/<alias>`
+reservation prevents overlapping edits. If publishing or committing fails,
+the app tries to restore that state. After a crash or failed restore, the
+next owner list request retries reservations older than one minute. Opening
+or editing an existing link also retries recovery for that link.
+KV can serve old redirects or cached misses during propagation. View updates
+run in the background. A failed callback or a stale configuration version can
+miss a visit. Redirects remain available during a counting outage.
+
+### Testing redirects without production credentials
+
+Run `pnpm check` for lint, type checks, tests and a production build.
+`pnpm test:worker` runs the focused suite in Miniflare using the Worker
+compatibility date, isolated KV, the app callback, and in-memory Firestore.
+It intercepts outbound requests locally and decodes a generated PNG to verify
+that one QR still works after editing the destination.
+
+For the additional transaction test, use Java 25 and point
+`FIRESTORE_EMULATOR_JAR` at the Google Firestore emulator JAR. Run
+`pnpm test:firestore`. This starts a private emulator on loopback with a
+demo project, then stops it. The pull request workflow contains the pinned
+download URL and checksum and runs both suites.
+
+On staging, scan a previously printed code with a phone and confirm the
+intended destination. Check one new code with tracking off, enable counting,
+scan twice and refresh the dashboard. Confirm the total survives a destination
+change, pause and resume. Try Wi-Fi and cellular after KV has propagated.
+Share the link in a messaging app and verify the automatic preview alone
+doesn't add a view. Try two edits within one second and check the final
+destination after propagation. Test the first dashboard load for an account
+with many legacy links and rehearse the coordinated rollback.
 
 ## Project layout
 

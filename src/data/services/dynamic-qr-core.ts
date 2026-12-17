@@ -6,20 +6,8 @@ import { QRs } from '@/data/models/QRs'
 import { User } from '@/data/models/Users'
 import { generateQr } from '@/utils/generate-qr'
 import { getWorkerUrl } from '@/utils/get-worker-url'
-import {
-  addQR,
-  deleteQRInDB,
-  getOneQRInDB,
-  listUserQrs,
-  updateDisableQRInDB,
-  updateQRUrlInDB,
-} from './qr-db-service'
-import {
-  createWorkerQR,
-  deleteWorkerQR,
-  setWorkerViewTracking,
-  updateUrlWorkerQR,
-} from './qr-object-service'
+import { aliasPattern, destination } from '@/utils/short-link'
+import { changeQR, createQR, migrateQR, repairPending } from './qr-db-service'
 import {
   checkCanCreateQR,
   checkCanEnableQR,
@@ -46,49 +34,34 @@ export class QRQuotaError extends QRUserError {
   }
 }
 
-function validateUrl(url: string) {
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return
-  } catch {
-    // Use the same error for malformed URLs and unsupported protocols.
+function validateUrl(url: string, key = '') {
+  if (!destination(url, getWorkerUrl(key), { preventChains: true })) {
+    throw new QRUserError('Enter a valid HTTP or HTTPS URL.')
   }
-  throw new QRUserError('Enter a valid HTTP or HTTPS URL.')
 }
 
-/** Never expose or mutate a QR outside the authenticated account. */
-export async function getOwnedQR(key: string, uid: string) {
-  if (!uid || !key || key.includes('/')) throw new QRUserError('Unauthorized')
-  const qr = await getOneQRInDB(key)
+async function owned(key: string, uid: string) {
+  if (!uid || !aliasPattern.test(key)) throw new QRUserError('Unauthorized')
+  const qr = await QRs.getByAlias(key)
   if (!qr || qr.userId !== uid)
     throw new QRUserError('QR not found or unauthorized')
+  await repairPending(uid, key)
   return qr
+}
+
+export async function getOwnedQR(key: string, uid: string) {
+  return migrateQR(await owned(key, uid))
 }
 
 export async function createDynamicQRForUser(uid: string, url: string) {
   if (!uid) throw new QRUserError('Unauthorized')
   validateUrl(url)
-
-  // Check before touching the worker so a rejected QR leaves nothing in KV.
   const quota = await checkCanCreateQR(uid)
   if (!quota.ok) throw new QRQuotaError(quota.error, quota.limit)
 
-  const workerQR = await createWorkerQR(url)
-  if (!workerQR) throw new QRUserError('Failed to create QR')
-
-  const saved = await addQR(workerQR.key, { url, uid })
-  if (!saved) {
-    // Remove the link so it cannot work without counting toward the limit.
-    await deleteWorkerQR(workerQR.key)
-    throw new QRUserError('Failed to save QR')
-  }
-
-  return {
-    key: workerQR.key,
-    shortUrl: workerQR.url,
-    destinationUrl: url,
-    svg: await generateQr(workerQR.url),
-  }
+  const { alias: key } = await createQR(uid, url)
+  const shortUrl = getWorkerUrl(key)
+  return { key, shortUrl, destinationUrl: url, svg: await generateQr(shortUrl) }
 }
 
 export async function getActiveQrLimitForUser(uid: string) {
@@ -101,77 +74,52 @@ export async function updateDynamicQRUrlForUser(
   key: string,
   url: string,
 ) {
-  validateUrl(url)
-  const qr = await getOwnedQR(key, uid)
-
-  // Disabled QRs have no worker link, so only Firestore is updated.
-  if (!qr.disabled && !(await updateUrlWorkerQR(key, url))) {
-    throw new QRUserError('Failed to update QR')
-  }
-  if (!(await updateQRUrlInDB(key, url))) {
-    if (!qr.disabled) await updateUrlWorkerQR(key, qr.destinationUrl)
-    throw new QRUserError('Failed to update QR')
-  }
+  validateUrl(url, key)
+  await changeQR(await owned(key, uid), { destinationUrl: url })
   return true
 }
 
 export async function listDynamicQRsForUser(uid: string) {
   if (!uid) throw new QRUserError('Unauthorized')
-  const response = await listUserQrs(uid)
-  if (!response) throw new QRUserError('Failed to list QRs')
-  // Check ownership even if a stale user-link index points to another account.
-  return response.filter((qr) => qr.userId === uid)
+  await repairPending(uid)
+  const qrs = await QRs.getLinksByUser(uid)
+  const ownedLinks = qrs.filter((qr) => qr.userId === uid)
+  // Bound publication traffic on the first load of a large legacy account.
+  const result = []
+  for (let i = 0; i < ownedLinks.length; i += 8) {
+    result.push(
+      ...(await Promise.all(ownedLinks.slice(i, i + 8).map(migrateQR))),
+    )
+  }
+  return result
+}
+
+export async function setViewTrackingForUser(
+  uid: string,
+  key: string,
+  enabled: boolean,
+) {
+  await changeQR(await owned(key, uid), { viewsEnabled: enabled })
+  return true
 }
 
 export async function deleteDynamicQRForUser(uid: string, key: string) {
-  const qr = await getOwnedQR(key, uid)
-  const removed = qr.disabled ? 'missing' : await deleteWorkerQR(key)
-  if (!removed) throw new QRUserError('Failed to delete QR')
-
-  if (!(await deleteQRInDB(key))) {
-    // Only restore a link that existed before.
-    if (removed === 'deleted') await createWorkerQR(qr.destinationUrl, { key })
-    throw new QRUserError('Failed to delete QR')
-  }
-  // Pausing also removes the redirect. Clear its separate opt-in only after
-  // permanent deletion commits, including for links that were already paused.
-  if (qr.viewsEnabled !== false) {
-    await setWorkerViewTracking(key, false).catch((error) => {
-      console.error('Failed to clear deleted QR view setting', error)
-    })
-  }
+  await changeQR(await owned(key, uid), null)
   return true
 }
 
 export async function disableDynamicQRForUser(uid: string, key: string) {
-  const qr = await getOwnedQR(key, uid)
-  // Remove the link before freeing the active slot. Missing counts as removed.
-  const removed = await deleteWorkerQR(key)
-  if (!removed) throw new QRUserError('Failed to disable QR')
-
-  if (!(await updateDisableQRInDB(key, true))) {
-    if (removed === 'deleted') await createWorkerQR(qr.destinationUrl, { key })
-    throw new QRUserError('Failed to disable QR')
-  }
+  await changeQR(await owned(key, uid), { disabled: true })
   return true
 }
 
 export async function enableDynamicQRForUser(uid: string, key: string) {
-  const qr = await getOwnedQR(key, uid)
-  // An already enabled QR holds its slot; just make sure the link exists.
+  const qr = await owned(key, uid)
   if (qr.disabled) {
     const quota = await checkCanEnableQR(uid)
     if (!quota.ok) throw new QRQuotaError(quota.error, quota.limit)
   }
-
-  // Create the link before taking an active slot.
-  if (!(await createWorkerQR(qr.destinationUrl, { key }))) {
-    throw new QRUserError('Failed to enable QR')
-  }
-  if (!(await updateDisableQRInDB(key, false))) {
-    if (qr.disabled) await deleteWorkerQR(key)
-    throw new QRUserError('Failed to enable QR')
-  }
+  await changeQR(qr, { disabled: false })
   return null
 }
 
