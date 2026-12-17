@@ -16,7 +16,7 @@ test('workerd redirects, filters previews, counts concurrent GETs and reads with
     'https://example.org/東京?a=b#c',
   )
   const path = '/' + key
-  const first = await f.request(path)
+  const first = await f.request(path + '?ignored=1')
   assert.equal(first.status, 302)
   assert.equal(
     first.headers.get('location'),
@@ -30,10 +30,22 @@ test('workerd redirects, filters previews, counts concurrent GETs and reads with
     { headers: { 'User-Agent': 'WhatsApp/2.0' } },
     { headers: { 'User-Agent': 'Slackbot-LinkExpanding 1.0' } },
     { headers: { 'Sec-Purpose': 'prefetch' } },
+    { headers: { 'Sec-Purpose': 'prerender' } },
+    { headers: { 'X-Moz': 'prefetch' } },
+    { headers: { 'X-Purpose': 'preview' } },
+    ...['Mastodon/4.0', 'Viber', 'Embedly', 'Iframely', 'vkShare'].map(
+      (agent) => ({ headers: { 'User-Agent': agent } }),
+    ),
   ])
     assert.equal((await f.request(path, opts)).status, 302)
   const count = 8
-  await Promise.all(Array.from({ length: count }, () => f.request(path)))
+  await Promise.all(
+    Array.from({ length: count }, () =>
+      f.request(path, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 10; CUBOT X30)' },
+      }),
+    ),
+  )
   await eventually(() => f.records.get(key).views === count)
   assert.equal((await f.info(key)).views, count)
   assert.equal(f.events.length, count + 1)
@@ -99,6 +111,32 @@ test('legacy KV and Firestore totals migrate without changing printed links', as
     if (expected !== null)
       await eventually(() => f.records.get(key).views === expected + 1)
   }
+})
+
+test('malformed URL escapes never reach alias handlers', async (t) => {
+  const f = await fixture(t)
+  for (const path of ['/%ZZ', '/%', '/code/%E0%A4%A/info']) {
+    const res = await f.request(path, { headers: auth })
+    assert.equal(res.status, 404, path)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+  }
+  assert.deepEqual(f.events, [])
+})
+
+test('new same-host chains are rejected while existing chains still redirect', async (t) => {
+  const f = await fixture(t)
+  const target = origin + '/%6Fther?ref=1'
+  await assert.rejects(
+    f.core.createDynamicQRForUser('alice', target),
+    /valid HTTP/,
+  )
+  f.qr('owned')
+  await assert.rejects(
+    f.core.updateDynamicQRUrlForUser('alice', 'owned', target),
+    /valid HTTP/,
+  )
+  await f.kv.put('owned', target)
+  assert.equal((await f.request('/owned')).headers.get('location'), target)
 })
 
 test('Worker validates config and aliases, requires auth and rejects direct loops', async (t) => {
@@ -171,6 +209,9 @@ test('a redirecting callback never receives a follow-up request or breaks a scan
   await delay(100)
   assert.deepEqual(f.events, [callback])
   assert.equal(f.records.get(key).views, 0)
+  const info = await f.request('/code/' + key + '/info', { headers: auth })
+  assert.equal(info.status, 503)
+  assert.deepEqual(f.events, [callback, callback])
 })
 
 test('a decoded QR PNG keeps its short URL after the destination changes', async (t) => {

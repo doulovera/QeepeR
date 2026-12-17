@@ -33,11 +33,14 @@ async function restore(key: string, token: string) {
   })
 }
 
-/** Retry abandoned publications on the next owner dashboard/list request. */
-export async function repairPending(uid: string) {
-  const jobs = await pending().where('uid', '==', uid).get()
-  for (const job of jobs.docs) {
-    if (job.data().expires > Date.now()) continue
+/** Recover abandoned publications on owner list, detail or edit requests. */
+export async function repairPending(uid: string, key?: string) {
+  const jobs = key
+    ? [await pending().doc(key).get()]
+    : (await pending().where('uid', '==', uid).get()).docs
+  for (const job of jobs) {
+    const prior = job.data()
+    if (prior?.uid !== uid || prior.expires > Date.now()) continue
     const token = randomUUID()
     const lock = pending().doc(job.id)
     const claimed = await adminDb().runTransaction(async (tx) => {

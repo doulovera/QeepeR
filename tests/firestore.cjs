@@ -77,6 +77,36 @@ test('Miniflare and Firestore emulator agree across concurrent scans, account re
   )
   assert.equal((await f.info(key)).views, 4)
   assert.equal((await f.core.listDynamicQRsForUser(uid))[0].views, 4)
+
+  // Abort the final Firestore transaction after publication, before commit.
+  const transact = db.runTransaction.bind(db)
+  let transactions = 0
+  const fault = t.mock.method(db, 'runTransaction', (action) => {
+    if (++transactions !== 2) return transact(action)
+    return transact(async (tx) => {
+      await action(tx)
+      assert.equal(await f.kv.get(key), 'https://new.example/')
+      throw new Error('Injected commit failure')
+    })
+  })
+  try {
+    await assert.rejects(
+      f.core.updateDynamicQRUrlForUser(uid, key, 'https://new.example/'),
+      /Injected commit failure/,
+    )
+  } finally {
+    fault.mock.restore()
+  }
+  assert.equal((await db.collection('qrSync').doc(key).get()).exists, false)
+  const restored = await f.core.getOwnedQR(key, uid)
+  assert.equal(restored.destinationUrl, 'https://example.com/')
+  assert.equal(restored.views, 4)
+  assert.equal(await f.kv.get(key), restored.destinationUrl)
+  assert.equal(
+    (await f.kv.getWithMetadata(key)).metadata.version,
+    restored.version,
+  )
+
   await f.core.disableDynamicQRForUser(uid, key)
   assert.equal((await scan()).status, 404)
   await f.core.enableDynamicQRForUser(uid, key)

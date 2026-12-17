@@ -333,6 +333,28 @@ test('a failed restore is retried after the lease expires and only for the owner
   assert.equal(f.docs.has('qrSync/owned'), false)
 })
 
+test('owner detail and edit requests recover expired publications without a list request', async () => {
+  const f = qrFixture()
+  f.qr('owned')
+  const abandon = () => {
+    f.worker.delete('owned')
+    f.docs.set('qrSync/owned', { uid: 'alice', token: 'expired', expires: 0 })
+  }
+  abandon()
+  await assert.rejects(f.core.getOwnedQR('owned', 'bob'), /unauthorized/)
+  assert.equal(f.worker.has('owned'), false)
+  await f.core.getOwnedQR('owned', 'alice')
+  assert.equal(f.worker.get('owned'), 'https://old.example')
+  abandon()
+  await f.core.updateDynamicQRUrlForUser(
+    'alice',
+    'owned',
+    'https://new.example',
+  )
+  assert.equal(f.worker.get('owned'), 'https://new.example')
+  assert.equal(f.docs.has('qrSync/owned'), false)
+})
+
 test('paused edits stay local and quota rejection never touches worker', async () => {
   const f = qrFixture()
   f.qr('disabled', 'alice', true)

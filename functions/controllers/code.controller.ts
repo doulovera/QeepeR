@@ -59,7 +59,12 @@ code.get('/:key/info', async (c) => {
   const key = c.req.param('key')
   const link = await readRedirect(c, key)
   if (!link) return c.json({ error: 'Not found' }, 404)
-  const views = await requestViews(c, key, link.metadata, false)
+  let views: number | null
+  try {
+    views = await requestViews(c, key, link.metadata, false)
+  } catch {
+    return c.json({ error: 'Views are unavailable' }, 503)
+  }
   return c.json({
     success: true,
     response: {

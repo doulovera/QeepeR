@@ -70,18 +70,24 @@ export async function requestViews(
   })
   if (!response.ok) throw new Error(`View request failed (${response.status})`)
   const result: { views: number | null } = await response.json()
+  if (
+    result.views !== null &&
+    (!Number.isSafeInteger(result.views) || result.views < 0)
+  )
+    throw new Error('Invalid view count')
   return result.views
 }
 
+// CUBOT is an Android phone manufacturer.
 const previewAgent =
-  /bot\b|crawler|spider|facebookexternalhit|whatsapp|slack-imgproxy|linkpreview|discordbot|telegrambot|skypeuripreview|preview\b/i
+  /(?<!\bcu)bot\b|crawler|spider|facebookexternalhit|whatsapp|slack-imgproxy|linkpreview|discordbot|telegrambot|skypeuripreview|preview\b|mastodon|viber|embedly|iframely|vkshare/i
 
 export function shouldCount(c: QeeperCtx) {
   return (
     c.req.method === 'GET' &&
     !previewAgent.test(c.req.header('User-Agent') ?? '') &&
-    !/prefetch/i.test(
-      c.req.header('Sec-Purpose') ?? c.req.header('Purpose') ?? '',
+    !['Sec-Purpose', 'Purpose', 'X-Purpose', 'X-Moz'].some((header) =>
+      /prefetch|prerender|preview/i.test(c.req.header(header) ?? ''),
     )
   )
 }

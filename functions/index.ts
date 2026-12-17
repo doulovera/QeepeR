@@ -8,6 +8,14 @@ const app = new Hono<HonoContext>()
 
 app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
+  // Hono decodes route parameters lazily and throws on malformed escapes.
+  if (c.req.path.includes('%')) {
+    try {
+      decodeURIComponent(c.req.path)
+    } catch {
+      return c.text('Link unavailable', 404)
+    }
+  }
   await next()
 })
 app.use('/code/*', authMiddleware)

@@ -35,7 +35,7 @@ export class QRQuotaError extends QRUserError {
 }
 
 function validateUrl(url: string, key = '') {
-  if (!destination(url, getWorkerUrl(key))) {
+  if (!destination(url, getWorkerUrl(key), { preventChains: true })) {
     throw new QRUserError('Enter a valid HTTP or HTTPS URL.')
   }
 }
@@ -45,6 +45,7 @@ async function owned(key: string, uid: string) {
   const qr = await QRs.getByAlias(key)
   if (!qr || qr.userId !== uid)
     throw new QRUserError('QR not found or unauthorized')
+  await repairPending(uid, key)
   return qr
 }
 
