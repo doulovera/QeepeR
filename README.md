@@ -3,6 +3,8 @@
 QR code keeper built with [TanStack Start](https://tanstack.com/start), React
 and Firebase. UI components follow [Neobrutalism](https://www.neobrutalism.dev/).
 
+[![QeepeR's home page, with the free QR code generator](https://res.cloudinary.com/dyonw3lkf/image/upload/f_auto,q_auto,w_1600/v1797902527/portfolio_images/83add076-887a-4462-92b0-aa95e150fdb0.png)](https://qr.doulo.dev/)
+
 ## Getting started
 
 ```bash
