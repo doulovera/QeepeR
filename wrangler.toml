@@ -1,0 +1,10 @@
+name = "qr-generator"
+main = "functions/index.ts"
+compatibility_date = "2023-12-01"
+workers_dev = true
+# Vars/secrets (FIREBASE_*, TOKEN_KEY) are managed in the Cloudflare dashboard
+keep_vars = true
+
+[[kv_namespaces]]
+binding = "KV"
+id = "09705475167c4d039565d6d4e12ce912"
