@@ -5,6 +5,7 @@ export interface IQRs {
   disabled: boolean
   views: number | null
   viewsEnabled?: boolean
+  version?: string
   createdAt: FirebaseFirestore.Timestamp
 }
 

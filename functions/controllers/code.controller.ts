@@ -1,179 +1,78 @@
-import type { HonoContext, QeeperCtx } from '../types'
-
 import { Hono } from 'hono'
-
-import { successPayload, errorPayload } from '../lib/response'
-import { setViewSetting } from '../lib/db'
-import ApplicationError from '../lib/error'
+import { aliasPattern, destination } from '../../src/utils/short-link'
 import {
-  deleteQrLink,
-  generateQrLink,
-  getQrLink,
-  getQrViews,
-  updateQrLink,
+  callbackUrl,
+  legacyViews,
+  readRedirect,
+  requestViews,
 } from '../lib/qr-link'
+import type { HonoContext } from '../types'
 
-import { API_RESPONSE } from '../constants/errors'
-import { extractAppUrl } from '../utils/extract-app-url'
+const code = new Hono<HonoContext>()
 
-export default function genRoutes() {
-  const code = new Hono<HonoContext>()
+code.use('/:key/*', async (c, next) => {
+  if (!aliasPattern.test(c.req.param('key')))
+    return c.json({ error: 'Invalid alias' }, 400)
+  await next()
+})
 
-  code.get('/:key/info', getInfoDynamicQR)
-  code.post('/create', createDynamicQR)
-  code.put('/:key/url', updateUrlDynamicQR)
-  code.delete('/:key', deleteDynamicQR)
-
-  // Paused links have no destination in KV, but can still be configured.
-  code.put('/:key/views', async (c) => {
-    const key = c.req.param('key')
-    const body = await c.req.json().catch(() => null)
-    if (
-      !/^[A-Za-z0-9_-]{1,128}$/.test(key) ||
-      typeof body?.enabled !== 'boolean'
-    ) {
-      return c.json({ error: 'Invalid view setting' }, 400)
-    }
-    const { enabled, legacyViews } = body
-    if (
-      legacyViews != null &&
-      (!Number.isSafeInteger(legacyViews) || legacyViews < 0)
-    ) {
-      return c.json({ error: 'Invalid view count' }, 400)
-    }
-    if (enabled && !c.env.VIEWS_URL) {
-      return c.json({ error: 'Views are unavailable' }, 503)
-    }
-    const previous = await setViewSetting(c, key, enabled, legacyViews)
-    return successPayload(c, { success: true, previous })
+// The app publishes the complete Firestore configuration. Never merge with a
+// potentially stale KV value, even when only changing the tracking switch.
+code.put('/:key/config', async (c) => {
+  const key = c.req.param('key')
+  const body = await c.req.json().catch(() => null)
+  const url = destination(
+    body?.destinationUrl,
+    new URL(`/${key}`, c.req.url).href,
+  )
+  if (
+    !url ||
+    typeof body?.viewsEnabled !== 'boolean' ||
+    typeof body.version !== 'string' ||
+    !aliasPattern.test(body.version)
+  ) {
+    return c.json({ error: 'Invalid configuration' }, 400)
+  }
+  if (body.viewsEnabled && !callbackUrl(c)) {
+    return c.json({ error: 'Views are unavailable' }, 503)
+  }
+  await c.env.KV.put(key, url, {
+    metadata: { viewsEnabled: body.viewsEnabled, version: body.version },
   })
+  return c.json({ success: true })
+})
 
-  return code
-}
+code.delete('/:key', async (c) => {
+  const key = c.req.param('key')
+  if (!aliasPattern.test(key)) return c.json({ error: 'Invalid alias' }, 400)
+  // A cached miss is not proof the redirect has already been removed.
+  await c.env.KV.delete(key)
+  return c.json({ success: true })
+})
 
-/**
- * This is the controller for generating a dynamic QR code. It handles incoming requests by parsing the request body,
- * validating the presence of a URL, generating a QR code for the URL, and returning a success payload with the QR code.
- * If any errors occur during this process, it returns an error payload.
- * @param c The Hono context
- */
-export const createDynamicQR = async (c: QeeperCtx) => {
+code.get('/:key/legacy', async (c) => {
+  const key = c.req.param('key')
+  return c.json({ views: await legacyViews(c, key) })
+})
+
+code.get('/:key/info', async (c) => {
+  const key = c.req.param('key')
+  const link = await readRedirect(c, key)
+  if (!link) return c.json({ error: 'Not found' }, 404)
+  let views: number | null
   try {
-    const body = await c.req.json()
-    if (!body)
-      throw new ApplicationError(
-        API_RESPONSE.MISSING_BODY.TITLE,
-        API_RESPONSE.MISSING_BODY.MESSAGE,
-        400,
-      )
-
-    const { url, key: overridedKey } = body
-    if (!url)
-      throw new ApplicationError(
-        API_RESPONSE.MISSING_BODY_KEY.TITLE,
-        API_RESPONSE.MISSING_BODY_KEY.MESSAGE('url'),
-        400,
-      )
-
-    const key = await generateQrLink(c, url, overridedKey)
-    const appUrl = extractAppUrl(c.req.url)
-    const qrUrl = `${appUrl}/${key}`
-
-    return successPayload(c, { success: true, key, url: qrUrl })
-  } catch (error) {
-    return errorPayload(c, error as Error)
+    views = await requestViews(c, key, link.metadata, false)
+  } catch {
+    return c.json({ error: 'Views are unavailable' }, 503)
   }
-}
-
-/**
- * This is the controller for getting the information of a QR code. It handles incoming requests by parsing the request parameters,
- * validating the presence of a key, and fetching the information of the QR code. It returns a success payload with the information
- * of the QR code. If any errors occur during this process, it returns an error payload.
- * @param c The Hono context
- */
-export const getInfoDynamicQR = async (c: QeeperCtx) => {
-  try {
-    const key = c.req.param('key')
-    if (!key)
-      throw new ApplicationError(
-        API_RESPONSE.MISSING_BODY_KEY.TITLE,
-        API_RESPONSE.MISSING_BODY_KEY.MESSAGE('key'),
-        400,
-      )
-
-    const destinationUrl = await getQrLink(c, key)
-    const views = await getQrViews(c, key)
-    const isViewsDisabled = views === null
-
-    const response = {
-      destinationUrl,
+  return c.json({
+    success: true,
+    response: {
+      destinationUrl: link.url,
       views,
-      viewsDisabled: isViewsDisabled,
-    }
+      viewsDisabled: views === null,
+    },
+  })
+})
 
-    return successPayload(c, { success: true, response })
-  } catch (error) {
-    return errorPayload(c, error as Error)
-  }
-}
-
-export const updateUrlDynamicQR = async (c: QeeperCtx) => {
-  try {
-    const body = await c.req.json()
-    if (!body)
-      throw new ApplicationError(
-        API_RESPONSE.MISSING_BODY.TITLE,
-        API_RESPONSE.MISSING_BODY.MESSAGE,
-        400,
-      )
-
-    const key = c.req.param('key')
-    if (!key)
-      throw new ApplicationError(
-        API_RESPONSE.MISSING_BODY_KEY.TITLE,
-        API_RESPONSE.MISSING_BODY_KEY.MESSAGE('key'),
-        400,
-      )
-
-    const qr = await getQrLink(c, key)
-    if (!qr)
-      throw new ApplicationError(
-        API_RESPONSE.NOT_FOUND.TITLE,
-        API_RESPONSE.NOT_FOUND.MESSAGE,
-        404,
-      )
-
-    const { url: newUrl } = body
-    const response = await updateQrLink(c, key, newUrl)
-
-    return successPayload(c, { success: true, url: response })
-  } catch (error) {
-    return errorPayload(c, error as Error)
-  }
-}
-
-export const deleteDynamicQR = async (c: QeeperCtx) => {
-  try {
-    const key = c.req.param('key')
-    if (!key)
-      throw new ApplicationError(
-        API_RESPONSE.MISSING_BODY_KEY.TITLE,
-        API_RESPONSE.MISSING_BODY_KEY.MESSAGE('key'),
-        400,
-      )
-
-    const qr = await getQrLink(c, key)
-    if (!qr)
-      throw new ApplicationError(
-        API_RESPONSE.NOT_FOUND.TITLE,
-        API_RESPONSE.NOT_FOUND.MESSAGE,
-        404,
-      )
-
-    const response = await deleteQrLink(c, key)
-
-    return successPayload(c, { success: true, response })
-  } catch (error) {
-    return errorPayload(c, error as Error)
-  }
-}
+export default code
