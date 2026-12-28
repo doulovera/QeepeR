@@ -91,6 +91,11 @@ KV can serve old redirects or cached misses during propagation. View updates
 run in the background. A failed callback or a stale configuration version can
 miss a visit. Redirects remain available during a counting outage.
 
+Cloudflare Workers Builds deploys the Worker from `wrangler.toml` on pushes to
+`main` that change it. Vercel deploys the app separately, so the two can be
+briefly out of step. Keep `keep_vars = true`: variables and secrets are managed
+in the Cloudflare dashboard, and never belong in this file.
+
 ### Testing redirects without production credentials
 
 Run `pnpm check` for lint, type checks, tests and a production build.
