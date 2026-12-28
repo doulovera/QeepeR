@@ -8,6 +8,7 @@ import {
   disableDynamicQR as disableDynamicQRAction,
   enableDynamicQR as enableDynamicQRAction,
   getQrDashboard as getQrDashboardAction,
+  setViewTracking as setViewTrackingAction,
   updateUrlDynamicQR as updateUrlDynamicQRAction,
 } from '@/data/actions/dynamic-code-actions'
 
@@ -38,3 +39,7 @@ export const disableDynamicQR = createServerFn({ method: 'POST' })
 export const enableDynamicQR = createServerFn({ method: 'POST' })
   .validator(qrKey)
   .handler(({ data }) => enableDynamicQRAction(data))
+
+export const setViewTracking = createServerFn({ method: 'POST' })
+  .validator(z.object({ key: qrKey, enabled: z.boolean() }))
+  .handler(({ data }) => setViewTrackingAction(data.key, data.enabled))

@@ -1,224 +1,15 @@
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
-const { readFileSync } = require('node:fs')
-const path = require('node:path')
 const test = require('node:test')
-const ts = require('typescript')
 const { Timestamp } = require('firebase-admin/firestore')
-
-function sourceLoader(mocks = {}) {
-  const cache = new Map()
-  function load(name) {
-    if (Object.hasOwn(mocks, name)) return mocks[name]
-    if (name === '@tanstack/react-start/server-only') return {}
-    if (!name.startsWith('@/')) return require(name)
-    const filename = path.join(__dirname, '../src', `${name.slice(2)}.ts`)
-    if (cache.has(filename)) return cache.get(filename).exports
-    const module = { exports: {} }
-    cache.set(filename, module)
-    const code = ts.transpileModule(readFileSync(filename, 'utf8'), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-        esModuleInterop: true,
-      },
-    }).outputText
-    const localRequire = (dependency) =>
-      dependency.startsWith('.')
-        ? load(
-            `@/${path.relative(path.join(__dirname, '../src'), path.resolve(path.dirname(filename), dependency))}`,
-          )
-        : load(dependency)
-    new Function('require', 'module', 'exports', code)(
-      localRequire,
-      module,
-      module.exports,
-    )
-    return module.exports
-  }
-  return load
-}
+const { sourceLoader, firestoreFixture, qrFixture } = require('./fixtures.cjs')
 
 function keyFixture() {
-  const docs = new Map()
-  const lookups = []
-  let writes = 0
-  let queue = Promise.resolve()
-  const snapshot = (id) => ({
-    id: id.split('/').at(-1),
-    data: () => docs.get(id),
-  })
-  const db = {
-    collection(name) {
-      return {
-        doc(id) {
-          lookups.push(id)
-          return {
-            id: `${name}/${id}`,
-            get: async () => snapshot(`${name}/${id}`),
-          }
-        },
-        where(field, op, value) {
-          assert.equal(op, '==')
-          return {
-            get: async () => ({
-              docs: [...docs.keys()]
-                .filter(
-                  (id) =>
-                    id.startsWith(`${name}/`) && docs.get(id)[field] === value,
-                )
-                .map(snapshot),
-            }),
-          }
-        },
-      }
-    },
-    runTransaction(action) {
-      const result = queue.then(() =>
-        action({
-          get: (ref) => ref.get(),
-          create(ref, data) {
-            assert.equal(docs.has(ref.id), false)
-            docs.set(ref.id, data)
-          },
-          set(ref, data) {
-            docs.set(ref.id, { ...docs.get(ref.id), ...data })
-          },
-          update(ref, data) {
-            writes++
-            docs.set(ref.id, { ...docs.get(ref.id), ...data })
-          },
-          delete(ref) {
-            writes++
-            docs.delete(ref.id)
-          },
-        }),
-      )
-      queue = result.catch(() => {})
-      return result
-    },
-  }
-  const load = sourceLoader({ '@/lib/firebase/admin': { adminDb: () => db } })
-  return {
-    service: load('@/data/services/api-key-service'),
-    docs,
-    lookups,
-    writes: () => writes,
-    load,
-  }
-}
-
-function qrFixture() {
-  const events = []
-  const records = new Map()
-  const worker = new Map()
-  const state = {
-    plan: 'free',
-    signedIn: true,
-    failSave: false,
-    failUpdate: false,
-    failDisabled: false,
-    failDelete: false,
-    quota: { ok: true },
-  }
-  let nextKey = 0
-  const qr = (key, owner = 'alice', disabled = false) => {
-    const data = {
-      alias: key,
-      userId: owner,
-      destinationUrl: 'https://old.example',
-      disabled,
-      createdAt: Timestamp.now(),
-      views: null,
-    }
-    records.set(key, data)
-    if (!disabled) worker.set(key, data.destinationUrl)
-    return data
-  }
+  const fixture = firestoreFixture()
   const load = sourceLoader({
-    '@/utils/get-worker-url': {
-      getWorkerUrl: (key) => `https://qr.example/${key}`,
-    },
-    '@/data/models/Users': { User: { getPlan: async () => state.plan } },
-    '@/data/services/session-service': {
-      getSessionUser: async () => (state.signedIn ? { uid: 'alice' } : null),
-    },
-    '@/data/models/QRs': {
-      QRs: {
-        countByUser: async (uid) => ({
-          total: [...records.values()].filter((qr) => qr.userId === uid).length,
-          enabled: [...records.values()].filter(
-            (qr) => qr.userId === uid && !qr.disabled,
-          ).length,
-        }),
-      },
-    },
-    '@/data/services/quota-service': {
-      checkCanCreateQR: async () => state.quota,
-      checkCanEnableQR: async () => state.quota,
-      getPlanLimits: async () => ({ enabled: 5, total: 10 }),
-    },
-    '@/data/services/qr-db-service': {
-      getOneQRInDB: async (key) => records.get(key),
-      listUserQrs: async () => [...records.values()], // includes stale foreign index entries
-      addQR: async (key, { url, uid }) => {
-        events.push('save')
-        if (state.failSave) return undefined
-        const data = {
-          alias: key,
-          userId: uid,
-          destinationUrl: url,
-          disabled: false,
-          createdAt: Timestamp.now(),
-          views: null,
-        }
-        records.set(key, data)
-        return data
-      },
-      updateQRUrlInDB: async (key, url) => {
-        events.push('db-url')
-        if (state.failUpdate) return false
-        records.get(key).destinationUrl = url
-        return true
-      },
-      updateDisableQRInDB: async (key, value) => {
-        events.push('db-disabled')
-        if (state.failDisabled) return false
-        records.get(key).disabled = value
-        return true
-      },
-      deleteQRInDB: async (key) => {
-        events.push('db-delete')
-        return state.failDelete ? false : records.delete(key)
-      },
-    },
-    '@/data/services/qr-object-service': {
-      createWorkerQR: async (url, override) => {
-        events.push('worker-create')
-        const key = override?.key ?? `qr${++nextKey}`
-        worker.set(key, url)
-        return { key, url: `https://qr.example/${key}` }
-      },
-      deleteWorkerQR: async (key) => {
-        events.push('worker-delete')
-        return worker.delete(key) ? 'deleted' : 'missing'
-      },
-      updateUrlWorkerQR: async (key, url) => {
-        events.push('worker-url')
-        worker.set(key, url)
-        return true
-      },
-    },
+    '@/lib/firebase/admin': { adminDb: () => fixture.db },
   })
-  return {
-    core: load('@/data/services/dynamic-qr-core'),
-    load,
-    qr,
-    state,
-    records,
-    worker,
-    events,
-  }
+  return { ...fixture, service: load('@/data/services/api-key-service'), load }
 }
 
 test('API keys store only a hash and display metadata, scoped by owner', async () => {
@@ -428,6 +219,7 @@ test('cookie actions reject anonymous key management', async () => {
 test('core rejects foreign-account operations and unsafe URLs before worker writes', async () => {
   const f = qrFixture()
   f.qr('foreign', 'bob')
+  f.docs.set('/users/alice//qrs/foreign', { alias: 'foreign' })
   for (const operation of [
     () => f.core.getOwnedQR('foreign', 'alice'),
     () =>
@@ -460,68 +252,120 @@ test('core rejects foreign-account operations and unsafe URLs before worker writ
   assert.deepEqual(await f.core.listDynamicQRsForUser('alice'), [])
 })
 
-test('create rollback deletes the worker link when Firestore save fails', async () => {
-  const f = qrFixture()
-  f.state.failSave = true
-  await assert.rejects(
-    f.core.createDynamicQRForUser('alice', 'https://new.example'),
-    /save QR/,
-  )
-  assert.deepEqual(f.events, ['worker-create', 'save', 'worker-delete'])
-  assert.equal(f.worker.size, 0)
-})
-
-test('URL update rollback restores the old active destination; disabled QR skips worker', async () => {
-  const f = qrFixture()
-  f.qr('owned')
-  f.state.failUpdate = true
-  await assert.rejects(
-    f.core.updateDynamicQRUrlForUser('alice', 'owned', 'https://new.example'),
-  )
-  assert.deepEqual(f.events, ['worker-url', 'db-url', 'worker-url'])
-  assert.equal(f.worker.get('owned'), 'https://old.example')
-  f.events.length = 0
-  f.qr('disabled', 'alice', true)
-  f.state.failUpdate = false
-  await f.core.updateDynamicQRUrlForUser(
+test('collisions retry without changing the existing QR, index, or redirect', async () => {
+  const aliases = [Buffer.alloc(12, 1), Buffer.alloc(12, 2)]
+  const first = aliases[0].toString('base64url')
+  const f = qrFixture({
+    mocks: {
+      'node:crypto': {
+        ...require('node:crypto'),
+        randomBytes: () => aliases.shift(),
+      },
+    },
+  })
+  f.qr(first, 'bob')
+  const { key } = await f.core.createDynamicQRForUser(
     'alice',
-    'disabled',
-    'http://new.example',
+    'https://new.example',
   )
-  assert.deepEqual(f.events, ['db-url'])
+  assert.notEqual(key, first)
+  assert.equal(f.records.get(first).userId, 'bob')
+  assert.equal(f.worker.get(first), 'https://old.example')
+  assert.deepEqual(f.events, ['PUT'])
 })
 
-test('disable/delete rollback restores existing links but never restores missing ones', async () => {
-  for (const operation of ['disable', 'delete']) {
-    for (const exists of [true, false]) {
-      const f = qrFixture()
-      f.qr('owned')
-      if (!exists) f.worker.delete('owned')
-      f.state[operation === 'disable' ? 'failDisabled' : 'failDelete'] = true
-      await assert.rejects(
-        f.core[
-          operation === 'disable'
-            ? 'disableDynamicQRForUser'
-            : 'deleteDynamicQRForUser'
-        ]('alice', 'owned'),
-      )
-      assert.deepEqual(f.events, [
-        'worker-delete',
-        operation === 'disable' ? 'db-disabled' : 'db-delete',
-        ...(exists ? ['worker-create'] : []),
-      ])
-      assert.equal(f.worker.has('owned'), exists)
+test('failed final commits restore the authoritative state for every mutation', async () => {
+  for (const method of [
+    'create',
+    'update',
+    'disable',
+    'enable',
+    'delete',
+    'tracking',
+  ]) {
+    const f = qrFixture()
+    if (method !== 'create') f.qr('owned', 'alice', method === 'enable')
+    const initial = new Map(f.worker)
+    const tx = f.db.runTransaction.bind(f.db)
+    let calls = 0
+    f.db.runTransaction = (action) =>
+      ++calls === 2 ? Promise.reject(new Error('commit failed')) : tx(action)
+    const action = {
+      create: () =>
+        f.core.createDynamicQRForUser('alice', 'https://new.example'),
+      update: () =>
+        f.core.updateDynamicQRUrlForUser(
+          'alice',
+          'owned',
+          'https://new.example',
+        ),
+      disable: () => f.core.disableDynamicQRForUser('alice', 'owned'),
+      enable: () => f.core.enableDynamicQRForUser('alice', 'owned'),
+      delete: () => f.core.deleteDynamicQRForUser('alice', 'owned'),
+      tracking: () => f.core.setViewTrackingForUser('alice', 'owned', true),
     }
+    await assert.rejects(action[method](), /commit failed/)
+    assert.deepEqual(f.worker, initial, method)
+    assert.equal(
+      [...f.docs.keys()].some((k) => k.startsWith('qrSync/')),
+      false,
+    )
   }
 })
 
-test('enable rollback removes a new link; quota rejection never touches worker', async () => {
+test('a failed restore is retried after the lease expires and only for the owner', async (t) => {
+  const f = qrFixture()
+  f.qr('owned')
+  f.state.offline = true
+  t.mock.method(console, 'error', () => {})
+  await assert.rejects(
+    f.core.disableDynamicQRForUser('alice', 'owned'),
+    /offline/,
+  )
+  assert.equal(f.records.get('owned').disabled, false)
+  f.state.offline = false
+  f.worker.delete('owned')
+  f.docs.get('qrSync/owned').expires = 0
+  await f.core.listDynamicQRsForUser('bob')
+  assert.equal(f.worker.has('owned'), false)
+  await f.core.listDynamicQRsForUser('alice')
+  assert.equal(f.worker.get('owned'), 'https://old.example')
+  assert.equal(f.docs.has('qrSync/owned'), false)
+})
+
+test('owner detail and edit requests recover expired publications without a list request', async () => {
+  const f = qrFixture()
+  f.qr('owned')
+  const abandon = () => {
+    f.worker.delete('owned')
+    f.docs.set('qrSync/owned', { uid: 'alice', token: 'expired', expires: 0 })
+  }
+  abandon()
+  await assert.rejects(f.core.getOwnedQR('owned', 'bob'), /unauthorized/)
+  assert.equal(f.worker.has('owned'), false)
+  await f.core.getOwnedQR('owned', 'alice')
+  assert.equal(f.worker.get('owned'), 'https://old.example')
+  abandon()
+  await f.core.updateDynamicQRUrlForUser(
+    'alice',
+    'owned',
+    'https://new.example',
+  )
+  assert.equal(f.worker.get('owned'), 'https://new.example')
+  assert.equal(f.docs.has('qrSync/owned'), false)
+})
+
+test('paused edits stay local and quota rejection never touches worker', async () => {
   const f = qrFixture()
   f.qr('disabled', 'alice', true)
-  f.state.failDisabled = true
-  await assert.rejects(f.core.enableDynamicQRForUser('alice', 'disabled'))
-  assert.deepEqual(f.events, ['worker-create', 'db-disabled', 'worker-delete'])
-  f.events.length = 0
+  await f.core.updateDynamicQRUrlForUser(
+    'alice',
+    'disabled',
+    'https://new.example',
+  )
+  await f.core.setViewTrackingForUser('alice', 'disabled', true)
+  assert.equal(f.records.get('disabled').views, 0)
+  assert.equal(f.records.get('disabled').destinationUrl, 'https://new.example')
   f.state.quota = { ok: false, error: 'enabled_limit', limit: 5 }
   await assert.rejects(
     f.core.enableDynamicQRForUser('alice', 'disabled'),
@@ -640,6 +484,7 @@ test('MCP generates SVG/real PNG images, filters image-free lists and rejects in
   f.qr('owned')
   f.qr('disabled', 'alice', true)
   f.qr('foreign', 'bob')
+  f.docs.set('/users/alice//qrs/foreign', { alias: 'foreign' })
   const listed = await f.call('list_dynamic_qrs', {
     disabled: true,
     search: 'OLD.EXAMPLE',
@@ -766,4 +611,75 @@ test('unlimited plan usage returns JSON nulls for both limits', async () => {
     enabled: null,
     total: null,
   })
+})
+
+test('dashboard and MCP distinguish zero from off, and only deletion clears tracking', async () => {
+  const f = qrFixture()
+  const qr = f.qr('tracked')
+  const actions = f.load('@/data/actions/dynamic-code-actions')
+  for (const [views, viewsEnabled, expected] of [
+    [null, undefined, null],
+    [0, true, 0],
+    [7, false, null],
+    [7, true, 7],
+  ]) {
+    Object.assign(qr, { views, viewsEnabled })
+    assert.equal(f.core.qrDetails(qr).views, expected)
+    assert.equal((await actions.getQrDashboard()).list[0].views, expected)
+  }
+  await f.core.disableDynamicQRForUser('alice', 'tracked')
+  assert.equal(f.records.get('tracked').views, 7)
+  await f.core.deleteDynamicQRForUser('alice', 'tracked')
+  assert.equal(f.records.has('tracked'), false)
+})
+
+test('an in-flight publication excludes competing edits and preserves new views', async () => {
+  const started = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const f = qrFixture({
+    fetch: async () => {
+      started.resolve()
+      await finish.promise
+      return Response.json({ success: true })
+    },
+  })
+  const qr = f.qr('owned')
+  Object.assign(qr, { viewsEnabled: true, views: 5 })
+  const update = f.core.updateDynamicQRUrlForUser(
+    'alice',
+    'owned',
+    'https://new.example/',
+  )
+  await started.promise
+  try {
+    await assert.rejects(
+      f.core.disableDynamicQRForUser('alice', 'owned'),
+      /changed during update/,
+    )
+    qr.views++
+  } finally {
+    finish.resolve()
+  }
+  await update
+  assert.equal(f.records.get('owned').views, 6)
+  assert.equal(f.records.get('owned').disabled, false)
+  assert.equal(f.records.get('owned').destinationUrl, 'https://new.example/')
+})
+
+test('losing the first Worker response retries the same version', async () => {
+  const attempts = []
+  const f = qrFixture({
+    fetch: async (url, init) => {
+      attempts.push([url, init.body])
+      if (attempts.length === 1) throw new Error('timeout')
+      return Response.json({ success: true })
+    },
+  })
+  const { key } = await f.core.createDynamicQRForUser(
+    'alice',
+    'https://new.example/',
+  )
+  assert.equal(attempts.length, 2)
+  assert.deepEqual(attempts[0], attempts[1])
+  assert.equal(f.records.get(key).version, JSON.parse(attempts[0][1]).version)
 })

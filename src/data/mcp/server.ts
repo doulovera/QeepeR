@@ -161,7 +161,7 @@ export function createMcpServer(uid: string) {
     'list_dynamic_qrs',
     {
       description:
-        'List your dynamic QRs without images. Optionally search by destination URL, short URL or key and filter by disabled status.',
+        'List your dynamic QRs without images. Views are null when counting is off. Optionally search by destination URL, short URL or key and filter by disabled status.',
       inputSchema: {
         search: z.string().max(1024).optional(),
         disabled: z.boolean().optional(),
@@ -187,7 +187,7 @@ export function createMcpServer(uid: string) {
     'get_dynamic_qr',
     {
       description:
-        'Get details and a QR image for a QR owned by your account. Defaults to SVG text; PNG returns an image content block.',
+        'Get details and a QR image for a QR owned by your account. Views are null when counting is off. Defaults to SVG text; PNG returns an image content block.',
       inputSchema: { key: keySchema, format: formatSchema },
       annotations: readOnly,
     },

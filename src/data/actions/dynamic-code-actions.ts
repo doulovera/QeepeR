@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 
-import type { ClientIQRS } from '@/data/models/IQRs'
+import { type ClientIQRS, visibleViews } from '@/data/models/IQRs'
 import {
   createDynamicQRForUser,
   deleteDynamicQRForUser,
@@ -10,6 +10,7 @@ import {
   listDynamicQRsForUser,
   QRQuotaError,
   type QuotaResult,
+  setViewTrackingForUser,
   updateDynamicQRUrlForUser,
 } from '@/data/services/dynamic-qr-core'
 import { getSessionUser } from '@/data/services/session-service'
@@ -52,6 +53,7 @@ async function listClientQrs(uid: string): Promise<ClientIQRS[]> {
       const shortUrl = getWorkerUrl(item.alias)
       return {
         ...item,
+        views: visibleViews(item),
         createdAt: createdAt?.toDate().toISOString() ?? '',
         shortUrl,
         svg: await generateQr(shortUrl, { margin: 4 }),
@@ -99,4 +101,8 @@ export async function disableDynamicQR(key: string) {
 
 export async function enableDynamicQR(key: string): Promise<QuotaResult<null>> {
   return withQuota((uid) => enableDynamicQRForUser(uid, key))
+}
+
+export async function setViewTracking(key: string, enabled: boolean) {
+  return withUser((uid) => setViewTrackingForUser(uid, key, enabled), false)
 }

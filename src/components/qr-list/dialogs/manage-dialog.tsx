@@ -1,15 +1,18 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { Check } from '@/components/icons/check'
 import { Delete } from '@/components/icons/delete'
+import { Eye } from '@/components/icons/eye'
 import { Pause } from '@/components/icons/pause'
 import { LoadingDots } from '@/components/shared/loading-dots'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
+import { Switch } from '@/components/ui/switch'
 import {
   deleteDynamicQR,
   disableDynamicQR,
   enableDynamicQR,
+  setViewTracking,
 } from '@/data/functions/qr.functions'
 import type { ClientIQRS } from '@/data/models/IQRs'
 import type { MessageKey } from '@/i18n/messages'
@@ -49,6 +52,7 @@ type Props = {
 
 export function ManageDialog({ item, reachedLimit, onClose, onDone }: Props) {
   const t = useTranslations()
+  const trackingHelp = useId()
   const [action, setAction] = useState<Action | null>(null)
   // Set once the server or the list says there are no active slots left.
   const [limit, setLimit] = useState<number | null>(null)
@@ -65,12 +69,15 @@ export function ManageDialog({ item, reachedLimit, onClose, onDone }: Props) {
     return result.ok
   }
 
-  const handleConfirm = async (chosen: Action) => {
+  const submit = async (
+    runAction: () => Promise<boolean>,
+    done: MessageKey,
+  ) => {
     if (isPending) return
     setIsPending(true)
     setHasFailed(false)
     try {
-      if (await run(chosen)) onDone(COPY[chosen].done)
+      if (await runAction()) onDone(done)
       else setHasFailed(true)
     } catch {
       setHasFailed(true)
@@ -78,6 +85,12 @@ export function ManageDialog({ item, reachedLimit, onClose, onDone }: Props) {
       setIsPending(false)
     }
   }
+
+  const error = hasFailed && (
+    <p role="alert" className="mt-3 text-[15px] font-bold text-[#930025]">
+      {t('actionFailed')}
+    </p>
+  )
 
   if (limit !== null) {
     return (
@@ -91,11 +104,42 @@ export function ManageDialog({ item, reachedLimit, onClose, onDone }: Props) {
 
   if (!action) {
     return (
-      <Dialog key="menu" title={t('manageQr')} onClose={onClose}>
+      <Dialog
+        key="menu"
+        title={t('manageQr')}
+        onClose={onClose}
+        busy={isPending}
+      >
         {url}
+        <div className="mt-4 border-y-2 border-dashed border-[#c4bfcc] py-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 font-extrabold">
+              <Eye className="size-5" />
+              {t('trackViews')}
+            </span>
+            <Switch
+              aria-label={t('trackViews')}
+              aria-describedby={trackingHelp}
+              checked={item.views !== null}
+              disabled={isPending}
+              onCheckedChange={(enabled) =>
+                submit(
+                  () => setViewTracking({ data: { key: item.alias, enabled } }),
+                  enabled ? 'trackingOn' : 'trackingOff',
+                )
+              }
+            />
+          </div>
+          <p id={trackingHelp} className="mt-2 text-sm text-[#575260]">
+            {t('trackViewsHelp')}
+          </p>
+          {error}
+        </div>
         <Button
+          disabled={isPending}
           variant="neutral"
           onClick={() => {
+            setHasFailed(false)
             if (item.disabled && reachedLimit !== null) setLimit(reachedLimit)
             else setAction(item.disabled ? 'enable' : 'disable')
           }}
@@ -105,8 +149,12 @@ export function ManageDialog({ item, reachedLimit, onClose, onDone }: Props) {
           {t(item.disabled ? 'enableQr' : 'disableQr')}
         </Button>
         <Button
+          disabled={isPending}
           variant="destructive"
-          onClick={() => setAction('delete')}
+          onClick={() => {
+            setHasFailed(false)
+            setAction('delete')
+          }}
           className="mt-4 w-full"
         >
           <Delete />
@@ -126,15 +174,11 @@ export function ManageDialog({ item, reachedLimit, onClose, onDone }: Props) {
     >
       {url}
       <p className="mt-3 text-[15px] text-[#4b4654]">{t(COPY[action].help)}</p>
-      {hasFailed && (
-        <p role="alert" className="mt-3 text-[15px] font-bold text-[#930025]">
-          {t('actionFailed')}
-        </p>
-      )}
+      {error}
       <Button
         variant={action === 'delete' ? 'destructive' : 'cta'}
         aria-busy={isPending}
-        onClick={() => handleConfirm(action)}
+        onClick={() => submit(() => run(action), COPY[action].done)}
         className="mt-4 w-full"
       >
         {t(COPY[action].button)}

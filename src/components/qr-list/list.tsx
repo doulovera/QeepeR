@@ -32,7 +32,7 @@ const newestFirst = (a: ClientIQRS, b: ClientIQRS) =>
 
 const compare: Record<SortOption, (a: ClientIQRS, b: ClientIQRS) => number> = {
   status: (a, b) => Number(a.disabled) - Number(b.disabled),
-  views: (a, b) => (b.views ?? 0) - (a.views ?? 0),
+  views: (a, b) => (b.views ?? -1) - (a.views ?? -1),
   az: byUrl,
   za: (a, b) => byUrl(b, a),
 }
