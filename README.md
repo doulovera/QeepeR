@@ -76,7 +76,9 @@ The Worker reads the destination and metadata together in one KV lookup.
 Existing plain URL entries still redirect. On the first owner list, detail read
 or edit, the app upgrades legacy entries and imports numeric `views:<key>`
 values if Firestore has no count or explicit setting. Firestore wins on
-disagreement. Keep legacy keys during migration.
+disagreement. Keep legacy keys during migration. Old destinations that are not
+HTTP or HTTPS URLs stop redirecting, but owners can still edit, pause or delete
+them.
 
 Firestore holds the last committed state. A temporary `qrSync/<alias>`
 reservation prevents overlapping edits. If publishing or committing fails,

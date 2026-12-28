@@ -113,6 +113,66 @@ test('legacy KV and Firestore totals migrate without changing printed links', as
   }
 })
 
+test('unsupported legacy destinations stay editable, pausable and deletable', async (t) => {
+  const f = await fixture(t)
+  const add = async (key, url) => {
+    const qr = f.qr(key)
+    delete qr.version
+    qr.destinationUrl = url
+    await f.kv.put(key, url)
+  }
+  for (const [i, url] of [
+    'www.example.com',
+    'mailto:hi@example.com',
+  ].entries()) {
+    const keys = ['edit', 'pause', 'delete'].map((name) => name + i)
+    for (const key of keys) await add(key, url)
+    const items = await f.core.listDynamicQRsForUser('alice')
+    for (const key of keys) {
+      const item = items.find(({ alias }) => alias === key)
+      assert.equal(item.destinationUrl, url)
+      assert.equal(f.docs.has('qrSync/' + key), false)
+      assert.equal((await f.request('/' + key)).status, 404)
+    }
+    const [edit, pause, remove] = keys
+    await f.core.updateDynamicQRUrlForUser('alice', edit, 'https://new.example')
+    assert.equal(
+      (await f.request('/' + edit)).headers.get('location'),
+      'https://new.example/',
+    )
+    await f.core.disableDynamicQRForUser('alice', pause)
+    assert.equal(f.records.get(pause).disabled, true)
+    await f.core.deleteDynamicQRForUser('alice', remove)
+    assert.equal(f.records.has(remove), false)
+  }
+})
+
+test('legacy destinations with credentials keep redirecting, but new ones are rejected', async (t) => {
+  const f = await fixture(t)
+  const url = 'https://user:pass@files.example/x'
+  const qr = f.qr('old')
+  delete qr.version
+  qr.destinationUrl = url
+  await f.kv.put('old', url)
+  const location = async () =>
+    (await f.request('/old')).headers.get('location')
+  assert.equal(await location(), url)
+  await f.core.listDynamicQRsForUser('alice')
+  assert.equal(f.docs.has('qrSync/old'), false)
+  assert.equal(await location(), url)
+  await f.core.disableDynamicQRForUser('alice', 'old')
+  await f.core.enableDynamicQRForUser('alice', 'old')
+  assert.equal(await location(), url)
+  await assert.rejects(
+    f.core.createDynamicQRForUser('alice', url),
+    /valid HTTP/,
+  )
+  await assert.rejects(
+    f.core.updateDynamicQRUrlForUser('alice', 'old', url),
+    /valid HTTP/,
+  )
+})
+
 test('malformed URL escapes never reach alias handlers', async (t) => {
   const f = await fixture(t)
   for (const path of ['/%ZZ', '/%', '/code/%E0%A4%A/info']) {

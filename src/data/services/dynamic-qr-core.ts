@@ -35,7 +35,7 @@ export class QRQuotaError extends QRUserError {
 }
 
 function validateUrl(url: string, key = '') {
-  if (!destination(url, getWorkerUrl(key), { preventChains: true })) {
+  if (!destination(url, getWorkerUrl(key), { isNew: true })) {
     throw new QRUserError('Enter a valid HTTP or HTTPS URL.')
   }
 }

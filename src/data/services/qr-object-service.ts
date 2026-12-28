@@ -3,7 +3,8 @@ import '@tanstack/react-start/server-only'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { IQRs } from '@/data/models/IQRs'
 import { workerEnv } from '@/lib/env'
-import { aliasPattern } from '@/utils/short-link'
+import { getWorkerUrl } from '@/utils/get-worker-url'
+import { aliasPattern, destination } from '@/utils/short-link'
 
 async function workerRequest(key: string, path: string, init: RequestInit) {
   if (!aliasPattern.test(key)) throw new Error('Invalid alias')
@@ -30,9 +31,14 @@ export async function readLegacyViews(key: string): Promise<number | null> {
 }
 
 export async function publishRedirect(key: string, qr: IQRs | null) {
+  // Early links were saved without validation. The Worker never serves an
+  // unsupported destination and rejects publishing it, so remove the redirect.
+  // Otherwise its reservation could never clear and the owner could not fix it.
+  const active =
+    qr && !qr.disabled && destination(qr.destinationUrl, getWorkerUrl(key))
   // Both operations replace the entire state. Retrying a lost reply is safe.
   const write = () =>
-    !qr || qr.disabled
+    !active
       ? workerRequest(key, '', { method: 'DELETE' })
       : workerRequest(key, '/config', {
           method: 'PUT',

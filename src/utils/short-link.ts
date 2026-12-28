@@ -9,19 +9,21 @@ export type RedirectMetadata = {
 export function destination(
   value: unknown,
   shortUrl: string,
-  { preventChains = false } = {},
+  { isNew = false } = {},
 ): string | null {
   if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return null
   try {
     const url = new URL(value)
-    if (url.username || url.password || url.href.length > 8192) return null
+    if (url.href.length > 8192) return null
+    // Reject credentials and chains only in new destinations. Existing printed
+    // links that already use them must keep working.
+    if (isNew && (url.username || url.password)) return null
     const short = new URL(shortUrl)
     // The redirect route ignores the query and fragment and decodes the alias.
     if (url.hostname.replace(/\.$/, '') === short.hostname.replace(/\.$/, '')) {
       const path = decodeURIComponent(url.pathname)
       if (path === short.pathname) return null
-      // Only reject new chains. Existing printed links must still be restorable.
-      if (preventChains && aliasPattern.test(path.slice(1))) return null
+      if (isNew && aliasPattern.test(path.slice(1))) return null
     }
     return url.href
   } catch {
