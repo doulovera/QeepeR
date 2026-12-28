@@ -1,5 +1,12 @@
 import { useRouter } from '@tanstack/react-router'
-import { useEffect, useRef, useState, useTransition } from 'react'
+import {
+  startTransition,
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from 'react'
 import { flushSync } from 'react-dom'
 
 import { CreatorDialog } from '@/components/creator/creator-dialog'
@@ -16,12 +23,8 @@ import { ManageDialog } from './dialogs/manage-dialog'
 import { PreviewDialog } from './dialogs/preview-dialog'
 import { UrlDialog } from './dialogs/url-dialog'
 import { Item, type ItemAction } from './item'
-import {
-  type Layout,
-  type SortOption,
-  type StatusFilter,
-  Toolbar,
-} from './toolbar'
+import type { QrListSearch } from './search'
+import { type SortOption, Toolbar } from './toolbar'
 import { Usage } from './usage'
 
 const byUrl = (a: ClientIQRS, b: ClientIQRS) =>
@@ -45,16 +48,21 @@ type Props = {
   list: ClientIQRS[]
   // null means unlimited
   activeLimit: number | null
+  search: QrListSearch
 }
 
-export function List({ list, activeLimit }: Props) {
+export function List({ list, activeLimit, search }: Props) {
   const t = useTranslations()
   const router = useRouter()
   const resultsRef = useRef<HTMLElement>(null)
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<StatusFilter>('all')
-  const [sort, setSort] = useState<SortOption | null>(null)
-  const [layout, setLayout] = useState<Layout>('list')
+  // The URL updates too late for a controlled input, so show changes right away.
+  const [
+    { q: query = '', status = 'all', sort = null, view: layout = 'list' },
+    showSearch,
+  ] = useOptimistic(search, (current, changes: QrListSearch) => ({
+    ...current,
+    ...changes,
+  }))
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const [toast, setToast] = useState<{ message: MessageKey } | null>(null)
   const [isRefreshing, startRefresh] = useTransition()
@@ -89,11 +97,20 @@ export function List({ list, activeLimit }: Props) {
   const reachedLimit =
     activeLimit !== null && activeCount >= activeLimit ? activeLimit : null
 
-  const clearFilters = () => {
-    setQuery('')
-    setStatus('all')
-    setSort(null)
-  }
+  const updateSearch = (changes: QrListSearch) =>
+    startTransition(async () => {
+      showSearch(changes)
+      await router.navigate({
+        // Not '/qr', to stay put if a code finishes creating after leaving.
+        to: '.',
+        search: (current) => ({ ...current, ...changes }),
+        replace: true,
+        resetScroll: false,
+      })
+    })
+
+  const clearFilters = () =>
+    updateSearch({ q: undefined, status: undefined, sort: undefined })
 
   const refresh = () => startRefresh(() => router.invalidate())
 
@@ -181,13 +198,17 @@ export function List({ list, activeLimit }: Props) {
 
       <Toolbar
         query={query}
-        onQueryChange={setQuery}
+        onQueryChange={(value) => updateSearch({ q: value || undefined })}
         status={status}
-        onStatusChange={setStatus}
+        onStatusChange={(value) =>
+          updateSearch({ status: value === 'all' ? undefined : value })
+        }
         sort={sort}
-        onSortChange={setSort}
+        onSortChange={(value) => updateSearch({ sort: value ?? undefined })}
         layout={layout}
-        onLayoutChange={setLayout}
+        onLayoutChange={(value) =>
+          updateSearch({ view: value === 'list' ? undefined : value })
+        }
       />
 
       <section
