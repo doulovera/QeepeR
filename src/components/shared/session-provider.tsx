@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useRef,
+  useState,
 } from 'react'
 
 import {
@@ -23,6 +24,9 @@ const CANCELLED_CODES = [
 
 type Session = {
   isSignedIn: boolean
+  /** True from signing in until the greeting in the header is over */
+  hasJustSignedIn: boolean
+  endGreeting: () => void
   signIn: () => Promise<LogInResult>
   logOut: () => Promise<boolean>
   endSession: () => Promise<void>
@@ -40,6 +44,7 @@ export function SessionProvider({
 }) {
   const router = useRouter()
   const hasDraftRef = useRef(false)
+  const [hasJustSignedIn, setHasJustSignedIn] = useState(false)
 
   const signIn = async (): Promise<LogInResult> => {
     try {
@@ -50,6 +55,8 @@ export function SessionProvider({
       console.error(error)
       return 'failed'
     }
+    // Before the reload, so the greeting comes in along with the account menu.
+    setHasJustSignedIn(true)
     await router.invalidate()
     return 'ok'
   }
@@ -60,6 +67,7 @@ export function SessionProvider({
     } catch {
       return false
     }
+    setHasJustSignedIn(false)
     await router.invalidate()
     return true
   }
@@ -68,6 +76,8 @@ export function SessionProvider({
     <SessionContext.Provider
       value={{
         isSignedIn,
+        hasJustSignedIn,
+        endGreeting: () => setHasJustSignedIn(false),
         signIn,
         logOut,
         endSession: () => router.invalidate(),

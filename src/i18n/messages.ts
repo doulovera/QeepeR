@@ -20,6 +20,7 @@ const en = {
   description:
     'QeepeR is a QR code keeper. It allows you to create, edit, and share QR codes.',
   login: 'Login',
+  greeting: 'Hi, {name}!',
   logout: 'Log out',
   profile: 'Profile',
   accountMenu: 'Account menu',
@@ -219,6 +220,7 @@ export type MessageKey = keyof typeof en
 const es: Record<MessageKey, string> = {
   description: 'QeepeR te permite crear, editar y compartir códigos QR.',
   login: 'Iniciar sesión',
+  greeting: '¡Hola, {name}!',
   logout: 'Cerrar sesión',
   profile: 'Perfil',
   accountMenu: 'Menú de la cuenta',

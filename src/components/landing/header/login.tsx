@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from '@/components/icons/chevron-down'
 import { ExternalLink } from '@/components/icons/external-link'
 import { LogOut } from '@/components/icons/log-out'
+import { LoadingDots } from '@/components/shared/loading-dots'
 import { useSession } from '@/components/shared/session-provider'
 import { Button } from '@/components/ui/button'
 import { useTranslations } from '@/i18n/provider'
@@ -19,7 +20,7 @@ const menuItem =
 
 function AccountMenu({ name }: { name: string }) {
   const t = useTranslations()
-  const { logOut } = useSession()
+  const { logOut, hasJustSignedIn } = useSession()
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -65,6 +66,9 @@ function AccountMenu({ name }: { name: string }) {
         title={t('accountMenu')}
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
+        className={cn(
+          hasJustSignedIn && 'animate-pop motion-reduce:animate-none',
+        )}
       >
         <span className="max-w-32 truncate max-[380px]:max-w-[74px]">
           {name.split(' ')[0]}
@@ -117,17 +121,30 @@ export function LoginHeader({ name }: Props) {
   const t = useTranslations()
   const navigate = useNavigate()
   const { signIn, hasDraftRef } = useSession()
+  const attemptRef = useRef(0)
+  const [isSigningIn, setIsSigningIn] = useState(false)
+
   const handleLogIn = async () => {
-    if ((await signIn()) !== 'ok' || hasDraftRef.current) return
+    // Trying again replaces the popup, so the last attempt ends the loading.
+    const attempt = ++attemptRef.current
+    setIsSigningIn(true)
+    const result = await signIn()
+    if (attempt === attemptRef.current) setIsSigningIn(false)
+    if (result !== 'ok' || hasDraftRef.current) return
     navigate({ to: '/qr' })
   }
 
   if (name) return <AccountMenu name={name} />
 
   return (
-    <Button size="md" onClick={handleLogIn}>
+    <Button size="md" aria-busy={isSigningIn} onClick={handleLogIn}>
       {t('login')}
-      <ExternalLink />
+      {isSigningIn ? (
+        // As wide as the icon, so the header doesn't shift.
+        <LoadingDots className="w-[1.26em] justify-center *:shrink-0" />
+      ) : (
+        <ExternalLink />
+      )}
     </Button>
   )
 }

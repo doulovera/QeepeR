@@ -75,6 +75,22 @@ const config: Config = {
         pop: {
           '50%': { transform: 'scale(1.2)' },
         },
+        // Uses `translate` and `scale` to leave the sticker's rotation alone.
+        greet: {
+          '0%': { opacity: '0', translate: '0 -28px', scale: '0.5' },
+          '7%': { opacity: '1', translate: '0 5px', scale: '1.08' },
+          '12%, 92%': { opacity: '1', translate: '0 0', scale: '1' },
+          '100%': { opacity: '0', translate: '0 -14px', scale: '0.85' },
+        },
+        'greet-still': {
+          '0%, 100%': { opacity: '0' },
+          '7%, 92%': { opacity: '1' },
+        },
+        wiggle: {
+          '0%, 100%': { transform: 'rotate(0)' },
+          '25%': { transform: 'rotate(-22deg)' },
+          '75%': { transform: 'rotate(22deg)' },
+        },
         dot: {
           '0%, 60%, 100%': { transform: 'translateY(0)', opacity: '0.35' },
           '30%': { transform: 'translateY(-5px)', opacity: '1' },
@@ -82,7 +98,10 @@ const config: Config = {
       },
       animation: {
         'fade-in': 'fade-in 0.1s ease-in-out',
-        pop: 'pop 0.2s',
+        pop: 'pop 0.35s ease-out',
+        greet: 'greet 3.4s ease-out both',
+        'greet-still': 'greet-still 3.4s linear both',
+        wiggle: 'wiggle 0.5s ease-in-out 0.35s 2',
         dot: 'dot 1s ease-in-out infinite',
       },
     },

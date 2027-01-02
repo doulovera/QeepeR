@@ -2,8 +2,10 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { List } from '@/components/qr-list/list'
 import { parseQrListSearch } from '@/components/qr-list/search'
+import { useSession } from '@/components/shared/session-provider'
 import { getQrDashboard } from '@/data/functions/qr.functions'
 import { Text } from '@/i18n/provider'
+import { cn } from '@/lib'
 
 export const Route = createFileRoute('/qr')({
   validateSearch: parseQrListSearch,
@@ -14,10 +16,11 @@ export const Route = createFileRoute('/qr')({
 function QrPage() {
   const { list, activeLimit } = Route.useLoaderData()
   const search = Route.useSearch()
+  const { hasJustSignedIn } = useSession()
 
   return (
     <main className="dotted flex-1">
-      <div className="wrap">
+      <div className={cn('wrap', hasJustSignedIn && 'arrive')}>
         {list ? (
           <List list={list} activeLimit={activeLimit} search={search} />
         ) : (
